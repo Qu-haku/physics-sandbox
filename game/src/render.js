@@ -262,7 +262,9 @@ function toolbar(ctx, game, actions) {
   type(ctx, game.notice || `SELECTED  /  ${tool.name.toUpperCase()}    ·    ${Math.round(game.scale * 100)}% SCALE`,
     24, 786, 11, game.notice ? AMBER : MUTED);
   const running = game.phase === 'play' && (!game.frozen || game.showcaseAction) && !game.paused;
-  const simulation = game.paused ? 'SIMULATION PAUSED' : running ? '●  SIMULATION LIVE' : 'SIMULATION HELD';
+  const overlayShowing = game.phase === 'done' || game.phase === 'confirm';
+  const simulation = overlayShowing ? 'INVOICE FILED' :
+    game.paused ? 'SIMULATION PAUSED' : running ? '●  SIMULATION LIVE' : 'SIMULATION HELD';
   type(ctx, simulation, 1255, 786, 11, running ? GREEN : AMBER, 700, MONO, 'right');
 }
 

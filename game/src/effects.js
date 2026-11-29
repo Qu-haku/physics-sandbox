@@ -47,8 +47,10 @@ export function burst(effects, x, y, force, material = 'wood') {
   const blast = material === 'blast';
   const fire = blast || material === 'boom';
   for (let i = 0; i < Math.min(100, 9 + force * 2.1); i++) {
-    const angle = random() * Math.PI * 2;
-    const speed = (1 + random() * force * .31);
+    const angleRoll = random();
+    const speedRoll = random();
+    const angle = angleRoll * Math.PI * 2;
+    const speed = 1 + speedRoll * force * .31;
     const dust = i % 3 === 0 && material !== 'success';
     const spark = !dust && (material === 'steel' || fire) && i % 2 === 0;
     const smoke = blast && dust && i % 6 === 0;
@@ -56,8 +58,9 @@ export function burst(effects, x, y, force, material = 'wood') {
     const ttl = dust ? (smoke ? 203 : 38) + random() * 28 :
       (blast ? 42 : 14) + random() * (material === 'success' ? 74 : 34);
     effects.particles.push({
-      x, y, vx: Math.cos(angle) * speed * (flame ? .09 : 1),
-      vy: smoke || flame ? -.7 : Math.sin(angle) * speed - 1.8,
+      x, y: smoke || flame ? y + (angleRoll - .5) * 20 : y,
+      vx: Math.cos(angle) * speed * (flame ? .09 : 1),
+      vy: smoke || flame ? -.6 - speedRoll * 2.4 : Math.sin(angle) * speed - 1.8,
       ttl, max: ttl, dust, smoke, flame, spark, angle, size: dust ? 8 + random() * 22 : 2 + random() * 7,
       color: blast ? (i % 4 < 2 ? '#fff2cb' : '#ff9a38') :
         (material === 'success' ? [GREEN, PAPER, AMBER, '#fff'] :

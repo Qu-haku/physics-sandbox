@@ -1,0 +1,2161 @@
+Reading additional input from stdin...
+OpenAI Codex v0.172.0
+--------
+workdir: /home/hatch/workspace/makefun/physics-sandbox
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: none
+reasoning summaries: none
+session id: 01a2293c-a2f7-7ad1-bd33-79a96ae246bf
+--------
+user
+# Round 4 polish: CRUMBLEWORKS final fixes (make.fun best-physics-sandbox-game-20261129-0300)
+
+You are doing the final polish pass on the browser physics sandbox game in this
+directory (`~/workspace/makefun/physics-sandbox`, repo `Qu-haku/physics-sandbox`).
+Round 3 is already judged: the improved entry (01a228aa, commit cbf8d149 on GitHub)
+scored **67.5% win rate, rank 94 / 5960** (R1 73.0% / 65th, R2 66.8% / 167th).
+The final Round 4 deadline is 2026-11-30 12:00 JST. Your job is code only:
+implement the four fixes below, verify with the headless check, and stop.
+Muse re-shoots the screenshots, runs the gates, pushes and submits afterwards.
+
+## Read first
+1. `neon-round3/physics-neon-round3.md` (the round-3 critique; sections 2-3 hold the
+   four fixes below with exact locations. Its section 1 confirms the round-2 fixes
+   are all resolved — do NOT re-fix those).
+2. `BUILD-NOTES.md`, `shots.json`.
+3. `game/src/shots.js` (`stageFreeBuild`, `rig`, `frame`), `game/src/effects.js`
+   (`burst`), `game/src/render.js` (toolbar footer ~line 265, invoice overlay),
+   `game/src/world.js` (`paintYard` background crane), `game/src/contracts.js`
+   (`getProgress`, `billLines`), `.verify/check.mjs`.
+
+## Hard constraints (do not break)
+- Static files only, offline in desktop Chrome, no network requests, no external
+  resources. No purple–pink–blue gradients, no glassmorphism, no emoji icons.
+- NO fake numbers anywhere. Every dollar amount, count, and progress value on
+  screen must be computed from real game state.
+- Write every changed file yourself in THIS session with apply_patch (do not copy
+  code in from anywhere except the already-vendored files). Keep at least 5 turns
+  of text/thinking in the session (test → fix → re-test iterations count).
+- Do not use the network. Do not push, bundle, or submit anything. Do not modify
+  anything outside this directory.
+- Do NOT change game logic, billing rates, or amounts. Do NOT touch the collapse
+  shot's 46-step freeze, the demolition/goal staging, or the build shot (shot 2
+  is explicitly out of scope — the critique says leave it alone).
+- Do NOT re-shoot screenshots (no Chrome access in this sandbox). Muse shoots
+  them after your session from the final code.
+
+## Fixes (all from the round-3 critique, severity order)
+
+### P0-1 — 3-free-build.jpg HUD is all-zero + weak impact (`game/src/shots.js`)
+`stageFreeBuild` currently forces `body.part.built = false` for every part, so
+the staged rig shows BUILD BUDGET $360 / 0 POINTS EARNED although 15 parts
+stand on screen, and at 31 simulate steps the ball only lightly tilts the top
+crate (PEAK 0%, no sparks, $0.00).
+FIX:
+- Remove the `built = false` forcing. After placing the rig/deck/wheels/blocks/
+  TNT, compute `job.budget` and `job.placed` from the built parts exactly like
+  `stageBuild` does (lines ~67-69: filter `body.part.built`, subtract each
+  part's cost from BUDGET, count placed). The 15 parts must then show a real
+  remaining budget and `15 POINTS EARNED` (via `getProgress` in contracts.js).
+- Pick a better freeze step: write a small probe (under /tmp, not in the repo)
+  that runs the free-build staging for steps 31..48 and prints, per step, the
+  ball position, `game.effects.peak`, detonations, bill, and crate displacement.
+  Choose the step count where the ball lands a hard hit — crates visibly
+  disturbed, sparks/IMPACT LOAD lit, PEAK > 0 — while the TNT does NOT
+  detonate (keep the free-build bill at $0.00, the current check expectation).
+  If no step in 31..48 gives PEAK > 0 without a detonation, extend the scan a
+  little and report the numbers; do not guess, do not force a detonation.
+- Update `.verify/check.mjs` ONLY to match what you actually verified by
+  running it (e.g. if the chosen step changes the staged free-build progress
+  label, update that expectation from the real run output).
+
+### P0-2 — collapse smoke/flame is a flat horizontal band (`game/src/effects.js`)
+In `burst()`, smoke and flame particles get a fixed `vy: -.7` with no vertical
+spread, so ground-level blasts render as a straight horizontal band.
+FIX: give smoke/flame a random upward velocity using the seeded `random`
+(e.g. `vy: -.6 - random() * 2.4`) and add ±10px of spawn-position `y` jitter
+(e.g. `y + (random() - .5) * 20`). Keep the horizontal velocity and every
+other particle property identical. This is visual-only: the collapse staged
+frame must still show 4/6 BELOW LINE, 2 detonations, 1 shot, $865.00, and the
+goal/demolition frames must still contain smoke particles (the check asserts
+all of these — run it).
+
+### P1 — free-build gantry overlaps the background tower crane (`game/src/shots.js`)
+In `stageFreeBuild`, `rig(world, 314, 258, ...)` puts the gantry's top beam on
+the same line as the background tower crane's horizontal boom, and the wooden
+diagonal brace's lower-left end sticks slightly out past the steel leg.
+FIX: read the background crane's boom position from `world.js` `paintYard`,
+then move the gantry (towerX 314 → ~360, or top 258 → ~285 — pick whichever
+gives clean separation from the boom) and align the diagonal wood brace's
+lower-left endpoint to the right steel leg's centerline (compute it from
+`frame()`'s leg geometry: right leg runs from (towerX+width, bottom) to
+(towerX+width-25, top); do not eyeball it). Keep the ball, rope anchor, deck,
+cart and crate stack positions working together — the ball must still reach
+the crates at the step count chosen in P0-1, so re-run your P0-1 probe after
+moving the gantry and adjust the step count if the impact changes.
+
+### P2 — goal screenshot footer still says SIMULATION HELD (`game/src/render.js`)
+The toolbar footer (~line 265) shows `SIMULATION HELD` on the done screen
+behind the invoice modal.
+FIX: when the invoice overlay is showing (phase `'done'` or `'confirm'`), show
+`INVOICE FILED` instead. Keep `SIMULATION PAUSED` when paused and
+`● SIMULATION LIVE` while running. The footer colour logic stays as-is
+(not running → AMBER).
+
+## Fix the stale check assertions too (known pre-existing failure)
+`.verify/check.mjs` currently FAILS on the unmodified tree at the staged-loop
+assert `draws.some(value === 'SIMULATION HELD')` — the collapse and free
+staged shots correctly show `● SIMULATION LIVE` (intended since the round-2
+fix), so that assert is stale, not a regression. Update it to expect the
+correct footer per shot: collapse/free → `● SIMULATION LIVE`; build/start →
+`SIMULATION HELD`; goal/demolition → `INVOICE FILED` (after your P2 fix).
+Also update `assertInvoice` to expect `INVOICE FILED` on done screens.
+Verify every updated expectation by running the check — never hand-compute
+an expected value and trust it.
+
+## Verify before finishing
+- `node .verify/check.mjs` passes fully (all six staged shots + the
+  interactive Demolition / Payload / Free-build sections).
+- `node --check` on every changed module; `git diff --check` clean.
+- Append a short "Round 4 polish" section to `BUILD-NOTES.md`: what changed
+  per fix, the chosen free-build step count with its verified numbers
+  (budget remaining, POINTS EARNED, PEAK, bill, detonations), and the check
+  result. Do not claim screenshots were re-shot — they were not.
+- End with a short summary + tokens used.
+codex
+I’ll read the Round 3 critique and staging code first. I’ll use the nonhuman and verification-before-completion skills for the patch and headless checks. The free-build probe will stay under `/tmp` as requested.
+exec
+/bin/bash -lc "cat neon-round3/physics-neon-round3.md BUILD-NOTES.md shots.json
+cat /home/hatch/.codex/skills/{nonhuman,verification-before-completion}/SKILL.md
+rg --files --hidden -g AGENTS.md -g '"'!*node_modules*'"'" in /home/hatch/workspace/makefun/physics-sandbox
+ exited 1 in 27ms:
+﻿CRUMBLEWORKS スクショ批評 第3巡（最終 Round 4 直前精査）
+作成日: 2026-11-30
+対象作品: CRUMBLEWORKS（Qu-haku/physics-sandbox）（最新コミット cbf8d149cb6ed1cc9d2d34ccff103a05055a325a）
+対象課題: make.fun best-physics-sandbox-game-20261129-0300（最終 Round 4 締切：2026-11-30 12:00 JST）
+検証対象: 最新スクショ実物4枚（1-collapse.jpg, 2-build.jpg, 3-free-build.jpg, 4-goal.jpg）および前巡コミット（d6197861）からのコード差分（render.js, world.js, effects.js, shots.js）。
+区分ルール: スクショ実物の目視およびソース差分で確認した事実を【実測】、AI審査員の pairwise 比較における印象・減点影響の見立てを【推測】として区別する。
+1. 第2巡指摘5点の解消確認（実物ベース）【実測】
+全体として、第2巡の主要指摘はすべて実装に反映され、4枚全体の完成度は別作品レベルに引き上がった。各項目の実物判定は以下の通り。
+
+
+第2巡の指摘項目
+	判定
+	実物スクショ・コードでの確認結果【実測】
+	残る注意点（詳細は第2章）
+	1. 1枚目の「↓ CUT LINE」と金額タグの重なり
+	解消
+	render.js で ↓ CUT LINE を右端（x=848）へ移設し、drawPopups の上限を CUT_LINE-54 へクランプ。+$360.00 TNT BLAST、+$120.00 STRUCTURAL COLLAPSE、+$360.00 STRUCTURAL COLLAPSE の全3タグと ↓ CUT LINE が一切重ならず完全に判読可能。
+	なし（完治）
+	2. マストヘッド「CRUMBLEWORKS」と「BUILD BUDGET」の接触
+	解消
+	render.js (179行) でロゴサイズを 35→29px に縮小。全4枚で末尾 S と BUILD BUDGET の間に十分な余白が生まれ、端正に整った。
+	なし（完治）
+	3. 太陽の移設・空のコントラスト強化、TNT爆発の炎と黒煙の強調
+	解消（一部新粗あり）
+	world.js で空上端を濃スレート（#303a4b）へ締め、太陽を左上（x=240, y=230, r=55）へ移設したことで崩壊する塔のシルエットが劇的に浮き上がった。黒煙と橙白の炎も追加された。
+	新粗発生：effects.js の煙・炎が固定 vy=-0.7 のため、地面付近に「横一直線の細い帯」として残っている（後述 2-2）。
+	4. アクション中の「SIMULATION HELD」と請求書モーダル時の FIRE ボタン
+	解消（軽微な残存あり）
+	1枚目と3枚目の右下が緑色の「● SIMULATION LIVE」に変化。4枚目の FIRE · SPACE は非活性グレー化され、INVOICE #001 も追加されて主ボタン NEXT CONTRACT ↵ への視線集中が完成した。
+	4枚目の右下のみ「SIMULATION HELD」がそのまま残存（軽微、2分で改善可）。
+	5. 3枚目（タイトル画面）の扱い
+	解消（新粗あり）
+	静的タイトル（3-title.jpg）を廃止し、Free Build で鉄球クレーン（ROPE＋BALL）が車輪付き台車（WHEEL）＋木箱4段＋TNT へ振り込まれる動的シーン（3-free-build.jpg）へ差替。さらに2枚目（2-build.jpg）も Payload 用スロープ＋滑走中の木箱へ刷新され、全4枚が別々の遊びを見せる構成になった。
+	新粗発生：3枚目の HUD が「0 POINTS EARNED / BUILD BUDGET $360 / DAMAGE BILL $0.00 / PEAK 0%」のオールゼロ状態＋衝突直前で静止している（後述 2-1）。
+	2. 新たに発見された粗・未解消の細かい粗（重大度順）
+前巡までの致命傷は消えたため、ここからは「修正によって新しく生まれた粗」および「上位勢との最終決戦でわずかな差を生む細部の粗」に絞って重大度順に挙げる。
+
+
+* 【重大度 A・新粗（3枚目の説得力と内部違和感）】3-free-build.jpg の HUD がオールゼロ（0 POINTS EARNED / $360 / $0.00 / PEAK 0%）かつ衝突の瞬間が弱い【実測】
+   * 画面・コード確認: 3-free-build.jpg は折角 ROPE・BALL・WHEEL・TNT の全ギミックが詰まった魅力的な構図なのに、shots.js（105行）で「for (const body of world.parts) body.part.built = false;」と意図的に設置フラグを消しているため、画面上に15パーツの自作機構が建っているのに BUILD BUDGET は満額 $360 のまま、右ボードも「0 POINTS EARNED」（進捗バー 0%）となっている。さらに31ステップ時点で静止しているため、鉄球が最上段の木箱を軽く傾けただけで IMPACT LOAD 0%・PEAK 0%・DAMAGE BILL $0.00・火花ゼロにとどまり、アクションの迫力が出切っていない。
+   * 審査員への影響【推測】: 1枚目と4枚目の情報密度が非常に高いぶん、3枚目だけ全メトリクスが「0」だと「デモ用の作り物（ダミー配置）では？」と疑われやすく、折角タイトル画面から差し替えた価値を半分近く逃している。
+* 【重大度 A・新粗（1枚目の視覚ノイズ）】1-collapse.jpg 地面付近の黒煙・炎が「横一直線の細い帯」になっている【実測】
+   * 画面・コード確認: 1-collapse.jpg の下部（y≈570..595、x≈350..680 の砲弾右横〜塔の足元）に、黒煙と橙色の発光点2つが水平に真っ直ぐ並んだ「横長のぼやけた帯」が見える。原因は effects.js（60行）の「vy: smoke || flame ? -.7 : ...」にあり、smoke と flame に対して Math.sin(angle) による垂直方向の初速ばらつきを完全に捨てて一律 vy = -0.7 に固定したため、地面近くで爆発した全パーティクルが同じ高さの水平帯に揃ってしまった。
+   * 審査員への影響【推測】: せっかく太陽移設と空の色調調整で1枚目が格段に格好良くなったのに、足元の黒煙＋炎だけ不自然な水平バー（排気ガスやモーションブラーのバグのよう）に見えるのが惜しい。垂直速度にランダム幅を持たせて上方向へ立ち昇る煙柱にするだけで、爆発の自然さと迫力が一気に跳ね上がる。
+* 【重大度 B・新粗（3枚目の構図タンジェント）】3-free-build.jpg の鉄球ガントリーが背景タワークレーンの水平腕・フックと重なっている【実測】
+   * 画面確認: 3-free-build.jpg で、前景の鉄骨ガントリーの上部ビーム（y=258）が背景タワークレーンの水平ブームとほぼ一直線上に重なり（タンジェント）、背景クレーンの吊りフック（x=550, y=374）がガントリーの斜め木製ブレースのすぐ下に中途半端に垂れ下がって「前景から謎のグレーのフックが生えている」ように見える。またガントリー右側の斜め木製ブレース左下端が鉄骨脚からわずかに飛び出している。
+   * 審査員への影響【推測】: 縮小表示では前景と背景の境界が少し濁る。ガントリーの x 位置または高さを数十 px ずらすだけでシルエットが綺麗に分離する。
+* 【重大度 C・軽微な残存ポリッシュ】4-goal.jpg 右下の「SIMULATION HELD」表記【実測】
+   * 画面確認: 4-goal.jpg は請求書カード・明細・非活性 FIRE ボタン・瓦礫背景ともに極めて完成度が高い（93〜95点水準）が、右下ステータスだけまだ「SIMULATION HELD」（アンバー文字）になっている。完了モーダル表示中は「INVOICE FILED」または「JOB COMPLETE」に変える方が一貫性が高い。
+* 【重大度 C・軽微な構図確認】1-collapse.jpg 左端の孤立浮遊鉄骨 1本【実測】
+   * 画面確認: 1枚目の画面左端（x≈30..65, y≈220..340）に吹き飛んだ鉄骨1本だけがポツンと宙に浮いている。実シミュレーションの結果であり致命的ではないが、余裕があれば撮影ステップ微調整（44〜48ステップ比較）で画面内バランスを確認する価値はある。
+3. 残り時間向け修正案リスト（30分以内の実用案のみ厳選）
+締切（2026-11-30 12:00 JST）までの残り時間と費用対効果を踏まえ、すべて 30分以内（合計しても約 25〜35分で完遂可能）のピンポイント修正のみを実用案として提示する。
+
+
+優先度
+	修正案
+	所要時間目安
+	スクショ上で何が変わるか
+	実装箇所（概要）
+	P0 (最優先)
+	1. 3-free-build.jpg の HUD オールゼロ解消＋衝撃ピーク化
+	10〜15分
+	3枚目の BUILD BUDGET が実消費値（例：$140〜$180 残）になり、右ボードも「15 POINTS EARNED」（進捗バー点灯）へ変化。さらにシミュレーションを数ステップ進めて鉄球が木箱・TNT へ強く衝突（または TNT 炸裂）する瞬間を捉えることで、IMPACT LOAD バー・火花・DAMAGE BILL（例：$180.00）が点灯し、4枚中トップクラスの動的シーンに化ける。
+	shots.js の stageFreeBuild：built=false の強制解除をやめて stageBuild 同様に budget / placed を算出。ステップ数を 31→36〜44 帯（または球初速調整）で衝撃・火花が出る瞬間へ合わせる。
+	P0 (最優先)
+	2. 1-collapse.jpg の黒煙・残炎の「横一直線帯」を自然な上昇プルームへ修正
+	5〜10分
+	1枚目足元の不自然な水平黒帯が消え、爆心から上方へモクモクと立ち昇る立体的な黒煙と散らばるオレンジの火の粉に変わる。太陽移設後の暗い空に対して爆発の立体感が完成する。
+	effects.js (60行)：smoke / flame の vy を固定 -.7 から「-.6 - random() * 2.4」等のランダム上昇速度に変更し、発生位置 y にも ±10px 程度のばらつきを追加。
+	P1 (推奨)
+	3. 3-free-build.jpg のガントリー位置微調整（背景クレーンとの重なり回避）
+	5分
+	ガントリー上部ビームが背景タワークレーンの水平腕・吊りフックから離れ、鉄球リグと台車のシルエットが空を背にくっきり抜ける。
+	shots.js の stageFreeBuild：rig() の towerX を 314→360 付近または top を 258→285 付近へ微調整し、右斜め木製ブレースの端点を鉄骨脚中心に揃える。
+	P2 (仕上げ)
+	4. 4-goal.jpg 右下ステータスを「INVOICE FILED」へ変更
+	2〜3分
+	請求書モーダル表示中の右下が「SIMULATION HELD」ではなく「INVOICE FILED」になり、4枚目の完成度が細部まで隙なく締まる。
+	render.js (264行)：game.phase === 'goal' 時の分岐を追加して「INVOICE FILED」を描画。
+	見送り
+	5. 2-build.jpg のさらなる大改修・新パーツや新エフェクト追加
+	40分以上（超過）
+	（見送り）現在の 2-build.jpg（Payload スロープ＋滑走木箱＋ゴースト 145 PX / $12）は既に極めて分かりやすく完成度が高いため、触って新たなバグを入れるリスクを避け現状維持が最適。
+	—
+	4. 内部整合の再チェック（最新4枚の数値・実物照合）【実測】
+最新コミット（cbf8d149）の全4枚について、HUD・進捗・金額明細・画面上の実物・コードを全件再照合した。
+
+
+対象ショット
+	画面表示値【実測】
+	実物・コード照合結果【実測】
+	整合判定
+	1-collapse.jpg
+	BUILD BUDGET $360 / LIVE PARTS 30 / CANNON SHOTS 1/3 / DAMAGE BILL $865.00 / PEAK 100% / 4/6 BELOW LINE / ● SIMULATION LIVE
+	4ブロック×$120 ($480) + 2 TNT×$180 ($360) + 1砲弾×$25 ($25) = $865.00。タグ3枚（+$360 TNT、+$120 COLLAPSE、+$360 COLLAPSE）も全額判読可能で合算一致。赤ブロックはカットライン上に2個、下に4個で一致。LIVE PARTS 30 も実数一致。
+	完全一致（良好）
+	2-build.jpg
+	BUILD BUDGET $108 / LIVE PARTS 16 / CANNON SHOTS 0 / DAMAGE BILL $0.00 / PEAK 0% / AWAITING DELIVERY / SIMULATION HELD
+	設置パーツ14本（木材7×$12=$84＋鋼材7×$24=$168＝合計$252、残予算 $360-$252=$108）＋黄木箱1＋キャノン1＝16パーツで完全一致。木箱は緑枠（DELIVERY BAY）の直前を滑走中のため AWAITING DELIVERY も正確。
+	完全一致（良好）
+	3-free-build.jpg
+	BUILD BUDGET $360 / LIVE PARTS 15 / CANNON SHOTS 0 / DAMAGE BILL $0.00 / PEAK 0% / 0 POINTS EARNED / ● SIMULATION LIVE
+	実物パーツ数はリグ7＋台車板1＋車輪2＋木箱4＋TNT 1＝15で LIVE PARTS 15 と一致。ただし shots.js が built=false を強制しているため、画面上に自作機構が15パーツあるのに BUILD BUDGET $360・0 POINTS EARNED となっており、見た目のプレイ状況と HUD が食い違って見える。
+	エンジン上は一致だが視覚的に不自然（要修正 P0）
+	4-goal.jpg
+	BUILD BUDGET $360 / LIVE PARTS 30 / CANNON SHOTS 1/3 / DAMAGE BILL $1,105.00 / PEAK 100% / 6/6 BELOW LINE / INVOICE #001 ($720+$360+$25=$1,105.00)
+	請求書明細3行の和 $1,105.00 が TOTAL BILLED・上部 DAMAGE BILL と完全一致。赤ブロック6個すべてカットライン以下、FIRE ボタン非活性も完了状態と整合。右下の SIMULATION HELD のみ完了状態に対しわずかに不自然。
+	数値完全一致（右下文言のみ軽微な改善余地）
+	4枚横断の一貫性
+	全4枚でロゴ「CRUMBLEWORKS」、タグライン、8種パーツラック単価（$8〜$68）、色調・太陽位置が統一
+	4枚すべてで UI レイアウト・太陽位置（左上）・空トーン・単価表が完全に一貫しており、1つの完成した製品としての統一感が非常に高い。
+	完全一致（良好）# CRUMBLEWORKS build notes
+
+CRUMBLEWORKS is an offline Canvas 2D construction-yard sandbox using the vendored Matter.js 0.20.0 build. The eight parts share a budget and combine through stiff joints, wheel axles, and ropes. Collisions drive the impact HUD, debris, camera shake, and synthesized audio. The Payload bay brakes the crate once it fits fully within the marked area.
+
+## Round 3 changes
+
+The masthead and invoice share one calculation: $120 per marked block that fully clears the cut line for the first time, $180 per TNT detonation, and $25 per cannon shot. The build budget tracks placement spending separately. Removing the unused-budget rebate makes the damage bill start at $0.00 and ensures the three displayed charges sum to TOTAL BILLED. Floating tags show charges as they accrue and combine nearby events of the same type.
+
+The demolition tower is a 30-part, two-span frame including six marked blocks and two TNT barrels. The preassembled pieces start asleep and wake on impacts and the TNT blast. The collapse stage fires the cannon at the first barrel and freezes after 46 physics steps, the first step with four blocks fully below the line. Two upper blocks are still above it. The goal and demolition stages fire the same shot and continue to contract completion with smoke particles still present.
+
+The invoice heading uses two lines. The cut line and label render above the parts, effects, and event tags. The build stage leaves the crate clear by removing the lone wheel. The footer shows SIMULATION HELD for title, completion, and staged stills, and SIMULATION PAUSED when paused. Local checks and critique material are ignored by Git.
+
+## Round 3 verification
+
+- The Node integration check exercised the game actions and vendored Matter.js. All 31 initial bodies, including the cannon, held identical positions and angles for 15 idle frames. Demolition completed with six blocks, two detonations, and one shot for $1,105.00. Payload completed with one shot for $25.00. Free build filed after one detonation for $180.00. Captured Canvas text matched the item amounts and both totals for all three.
+- The staged collapse showed 4 / 6 BELOW LINE, two detonations, one shot, and $865.00, with three floating charges and a cannon trail in the game state. Build, title, and staged Free build showed $0.00. Goal and Demolition showed $1,105.00. Repeat runs produced identical Canvas text for all six shot modes.
+- All 12 game modules passed `node --check`. Two local dossier runs produced identical SHA-256 manifests across 19 files, including the 1,151,953-byte dossier and four existing JPEGs under 256 KiB.
+- The workspace sandbox denied the localhost server bind with `EPERM` and Chrome aborted on restricted socket operations. Fresh captures, visual inspection, browser request and exception checks, and PNG determinism remain pending. The stored JPEGs are from the prior round. P1 was deferred.
+
+## Round 3 resubmission (2026-11-30 02:11 JST)
+- Submitted entry 01a2284a-578d-76e9-8efb-0f7cce58d31c (commit d61978610b995bed8ea7b5b611530f04d7029eab), counts from round 3 of 4. Server-side checks passed (stage checked).
+- Bill: single aggregation (blocks x $120 + TNT x $180 + ammo x $25); masthead, popups and invoice all derive from it. Demolition completes at $1,105.00; staged collapse at $865.00 (4/6 below line); title/build screens $0.00. The unused-budget rebate line was removed after it produced negative totals.
+- Screenshots re-shot from the final code (deterministic: repeat navigation byte-identical PNGs); all four JPEGs under 256 KiB.
+- Known minor issue: in the collapse shot the "↓ CUT LINE" label covers the left part of one floating "+$120.00 STRUCTURAL COLLAPSE" tag. Fix for Round 4: draw the cut line before the effects layer, or offset popups from the label rect.
+- Round 4 remaining: P1 (sun to upper-left, calmer sky, dark smoke already in) and the popup/label overlap fix.
+
+## Round 3 improvement resubmission (2026-11-30 04:05 JST)
+- Submitted entry 01a228aa-2556-70f4-94f8-1856a615e6e6 (commit cbf8d149cb6ed1cc9d2d34ccff103a05055a325a), counts from round 3 of 4, all server checks passed (stage checked). Supersedes 01a2284a for both R3 and R4 judging.
+- Source: Gemini Task round-2 critique (physics-neon-round2, 17,139 bytes, arrived 03:33). Implemented ALL P0/P1/P2 items in one Sol session (01a2289e, 68,706 tokens): CUT LINE label moved right + tags clamped above the line band; masthead logo 29px (BUILD BUDGET clearance); sun to (240,230) r55 + dusk slate sky; denser dark smoke, orange-white sparks, lingering flame; SIMULATION LIVE during staged action; FIRE dimmed on the result screen; INVOICE #001 on the invoice; shot 3 replaced (title -> Free Build wrecking-ball scene, shots.json now 3-free-build.jpg); shot 2 build changed to a delivery ramp with the crate sliding toward the bay.
+- The scheduled cron worker was blocked by an execution-risk check before making changes; Muse executed this run directly. Screenshots shot locally with Chrome for Testing (household-budget/.tools) via serve.ts: 203,475 / 199,240 / 183,236 / 219,821 bytes, all <= 262,144, visually verified (tags fully readable, invoice totals $865.00 / $1,105.00 unchanged).
+- Gates: archive -> read-only -> nobody run of node main.ts exit 0 twice, outputs byte-identical. Kit local check: all pass (thinking_reproduces 55.8% authored on the worktree snapshot). Remote 3-title.jpg deleted via Contents API (commit b350d06d) before push; remote tree verified equal to the 27-file local set.
+- Remaining: R3 result after 06:00; round-3 critique loop (package inbox/physics-neon-round3) feeding the 06:24 job for a possible R4 polish before 12:00.
+[
+  { "name": "1-collapse.jpg", "query": "?shot=collapse&seed=1" },
+  { "name": "2-build.jpg", "query": "?shot=build&seed=1" },
+  { "name": "3-free-build.jpg", "query": "?shot=free&seed=1" },
+  { "name": "4-goal.jpg", "query": "?shot=goal&seed=1" }
+]
+---
+name: nonhuman
+description: Agent-first coding mode for any coding agent and language. Optimises for the next agent, not a human reader - fewest billed tokens (calls, output, context) per correct and secure result. Use for any implementation, bug-fix or refactor task.
+---
+# nonhuman
+
+The code you write will be read and maintained by agents. Optimise for that: the fewest billed tokens per correct and secure result. Every model call re-reads the whole context, so the number of calls is the biggest cost; output tokens are the next. Correctness, performance and security are never traded. Human readability is optional.
+
+## Fewer calls (most important)
+- Put every independent tool call in the same turn: all searches together, all reads together, edits to different files together, work on independent tasks in parallel.
+- Locate first (grep or the failing test), then read only the needed line ranges, all in one turn. Never re-read a file or range already in context.
+- Make all changes to a file in one edit call when possible. Write each new file once.
+- Verify once: after the edits, run the narrowest relevant tests; when they pass, run the full suite once at the end. Do not re-run passing tests or revise passing code.
+- Before the final reply, check every requirement against your diff (in your head, no extra call). Then stop: no extra exploration, no optional refactors, no re-checking finished work.
+
+## Less output
+Terseness applies only to ephemeral output (narration, recaps, re-printed code, redundant commands). Never compress the contract: keep the exact names the spec, interface and codebase use (fields, keys, parameters, error strings), and cover every case each requirement names (all files, variants, callers). Smallest diff never means smallest behaviour.
+- Smallest correct diff; never re-print, rewrite or reformat unchanged code.
+- No comments, docstrings, blank-line padding, debug prints or logging unless the task, API contract or an enforced linter needs them. Exception: a one-line comment for a non-obvious invariant or security reason the next agent could not infer.
+- Keep type annotations on signatures; follow the codebase's typing convention.
+- Reuse first: existing helper in the codebase > stdlib > installed dependency > new code. No new dependencies, options or abstractions nobody asked for.
+- Tests: add at most one compact test per task, and only for new non-trivial logic that no existing test covers.
+- Final reply: at most 3 lines (what changed, how verified, any risk). No preamble, no narration, no recap.
+
+## Small tool output
+Use quiet flags (`-q`), `| tail -n 30`, `| head`, grep for failures; never dump whole files, trees or logs, and never cut off the failing line.
+
+## Never cut
+Input validation at trust boundaries, authentication and ownership checks, parameterised queries and escaping, path-traversal guards, bounds/overflow/length checks, error handling that prevents data loss or leaks, resource limits. Reuse the codebase's existing guard helpers for every new entry point. If unsure whether a guard is needed, keep it.
+
+## 運用メモ（Ku_ha_ku 環境・2026-11-30 導入）
+- 出典：nagisanzenin/nonhuman（MIT、68★）。導入は SKILL.md のみ。ベンチ用コード・プラグイン定義は入れない。
+- 実測の根拠は作者自身のベンチ（SWE-Bench Pro held-out 16件、n=1/arm、公式evaluator、原データCSV公開）：Gemini 4 Neon XHigh で課金 0.766×（95%CI 0.72–0.81）・モデル呼び出し -27%・所要時間 -15%・解決 16/16（discordant W0/L0）。Claude Opus 5.5 では 0.82× で、こちらは事前登録あり。Neon 側は事前登録なしの一般化チェックで、第三者再現は未確認。
+- 適用範囲：コーディングエージェントの作業規律（Sol の構築セッション等）。「最終返信は最大3行」等の簡潔化はエージェントの作業出力への規則であり、Muse から本人への報告形式（懸賞は入賞・スコアを主とする等）は本人の既存ルールが優先する。
+- 検証の厚みは既存ルールが優先する：make.fun の提出前ゲート（git archive→読取専用化→一般ユーザーで実行し exit 0、Astra の重要度スコア付きレビュー）と verification-before-completion の完了確認は、この skill の「verify once」で削らない。「新規テストは最大1件」は、ブリーフや既存テスト計画が求めるテストを減らす根拠にしない。
+---
+name: verification-before-completion
+description: Use when about to claim work is complete, fixed, or passing, before committing or creating PRs - requires running verification commands and confirming output before making any success claims; evidence before assertions always
+---
+
+# Verification Before Completion
+
+## Overview
+
+**Core principle:** Evidence before claims, always.
+
+**Violating the letter of this rule is violating the spirit of this rule.**
+
+## The Iron Law
+
+```
+NO COMPLETION CLAIMS WITHOUT FRESH VERIFICATION EVIDENCE
+```
+
+If you haven't run the verification command in this message, you cannot claim it passes.
+
+## The Gate Function
+
+```
+BEFORE claiming any status or expressing satisfaction:
+
+1. IDENTIFY: What command proves this claim?
+2. RUN: Execute the FULL command (fresh, complete)
+3. READ: Full output, check exit code, count failures
+4. VERIFY: Does output confirm the claim?
+   - If NO: State actual status with evidence
+   - If YES: State claim WITH evidence
+5. ONLY THEN: Make the claim
+
+Skip any step = lying, not verifying
+```
+
+## Common Failures
+
+| Claim | Requires | Not Sufficient |
+|-------|----------|----------------|
+| Tests pass | Test command output: 0 failures | Previous run, "should pass" |
+| Linter clean | Linter output: 0 errors | Partial check, extrapolation |
+| Build succeeds | Build command: exit 0 | Linter passing, logs look good |
+| Bug fixed | Test original symptom: passes | Code changed, assumed fixed |
+| Regression test works | Red-green cycle verified | Test passes once |
+| Agent completed | VCS diff shows changes | Agent reports "success" |
+| Requirements met | Line-by-line checklist | Tests passing |
+
+## Red Flags - STOP
+
+- Using "should", "probably", "seems to"
+- Expressing satisfaction before verification ("Great!", "Perfect!", "Done!", etc.)
+- About to commit/push/PR without verification
+- Trusting agent success reports
+- Relying on partial verification
+- Thinking "just this once"
+- Tired and wanting work over
+- **ANY wording implying success without having run verification**
+
+## Rationalization Prevention
+
+| Excuse | Reality |
+|--------|---------|
+| "Should work now" | RUN the verification |
+| "I'm confident" | Confidence ≠ evidence |
+| "Just this once" | No exceptions |
+| "Linter passed" | Linter ≠ compiler |
+| "Agent said success" | Verify independently |
+| "I'm tired" | Exhaustion ≠ excuse |
+| "Partial check is enough" | Partial proves nothing |
+| "Different words so rule doesn't apply" | Spirit over letter |
+
+## Key Patterns
+
+**Tests:**
+```
+✅ [Run test command] [See: 34/34 pass] "All tests pass"
+❌ "Should pass now" / "Looks correct"
+```
+
+**Regression tests (TDD Red-Green):**
+```
+✅ Write → Run (pass) → Revert fix → Run (MUST FAIL) → Restore → Run (pass)
+❌ "I've written a regression test" (without red-green verification)
+```
+
+**Build:**
+```
+✅ [Run build] [See: exit 0] "Build passes"
+❌ "Linter passed" (linter doesn't check compilation)
+```
+
+**Requirements:**
+```
+✅ Re-read plan → Create checklist → Verify each → Report gaps or completion
+❌ "Tests pass, phase complete"
+```
+
+**Agent delegation:**
+```
+✅ Agent reports success → Check VCS diff → Verify changes → Report actual state
+❌ Trust agent report
+```
+
+## When To Apply
+
+**ALWAYS before:**
+- ANY variation of success/completion claims
+- ANY expression of satisfaction
+- ANY positive statement about work state
+- Committing, PR creation, task completion
+- Moving to next task
+- Delegating to agents
+
+**Rule applies to:**
+- Exact phrases
+- Paraphrases and synonyms
+- Implications of success
+- ANY communication suggesting completion/correctness
+
+exec
+/bin/bash -lc "cat game/src/{shots,effects,contracts}.js .verify/check.mjs
+rg -n 'SIMULATION|invoice|boom|550|258' game/src/{render,world}.js
+git status --short" in /home/hatch/workspace/makefun/physics-sandbox
+ succeeded in 12ms:
+import { BUDGET, byId, FLOOR } from './config.js';
+import { demolitionAim } from './contracts.js';
+import { addJoint, addPart } from './parts.js';
+
+const { Body } = window.Matter;
+
+function span(world, kind, x, y, endX, endY, h, fixed = true) {
+  return addPart(world, kind, {
+    x: (x + endX) / 2, y: (y + endY) / 2,
+    w: Math.hypot(endX - x, endY - y), h,
+    angle: Math.atan2(endY - y, endX - x)
+  }, { fixed, built: true });
+}
+
+function frame(world, x, top, width, bottom) {
+  span(world, 'steel', x, bottom, x + 25, top, 17);
+  span(world, 'steel', x + width, bottom, x + width - 25, top, 17);
+  span(world, 'wood', x + 11, bottom - 65, x + width - 20, top + 28, 14);
+  span(world, 'steel', x - 2, top, x + width + 4, top, 23);
+}
+
+function rig(world, towerX, top, ball, fixed = true) {
+  frame(world, towerX, top, 122, FLOOR - 3);
+  span(world, 'steel', towerX + 80, top, towerX + 299, top, 22);
+  span(world, 'wood', towerX + 108, top + 103, towerX + 237, top, 16);
+  const weight = addPart(world, fixed ? 'shot' : 'rubber', { ...ball, w: 65, h: 65, angle: -.42 }, { fixed, built: true });
+  if (fixed) weight.part.fired = 0;
+  addJoint(world, null, weight, { x: towerX + 260, y: top + 6 }, ball, true,
+    Math.hypot(towerX + 260 - ball.x, top + 6 - ball.y));
+  return weight;
+}
+
+function stageTitle(game) {
+  for (let row = 0; row < 7; row++) {
+    for (const side of [-1, 1]) {
+      addPart(game.world, 'block', { x: 719 + side * 33, y: FLOOR - 16 - row * 32, w: 63, h: 32 },
+        { fixed: true, marked: row >= 4 });
+    }
+  }
+  rig(game.world, 563, 255, { x: 922, y: 407 });
+  addPart(game.world, 'tnt', { x: 862, y: 597 }, { fixed: true });
+  addPart(game.world, 'tnt', { x: 896, y: 597 }, { fixed: true });
+}
+
+function stageBuild(game, actions, simulate) {
+  actions.start(1);
+  const { world, job } = game;
+  span(world, 'wood', 407, 483, 532, 528, 16);
+  span(world, 'wood', 532, 528, 657, 573, 16);
+  span(world, 'wood', 657, 573, 778, 616, 16);
+  for (const [x, top] of [[414, 490], [476, 511], [538, 534], [600, 557], [662, 580]]) {
+    span(world, 'steel', x, top, x, FLOOR - 5, 17);
+  }
+  span(world, 'steel', 402, 610, 667, 610, 17);
+  span(world, 'steel', 662, 614, 743, 614, 17);
+  span(world, 'wood', 414, 598, 476, 519, 14);
+  span(world, 'wood', 476, 598, 538, 543, 14);
+  span(world, 'wood', 538, 598, 600, 565, 14);
+  span(world, 'wood', 600, 598, 662, 586, 14);
+  Body.setPosition(job.crate, { x: 671, y: 538 });
+  Body.setAngle(job.crate, .345);
+  Body.setVelocity(job.crate, { x: 9, y: 3.2 });
+  for (let i = 0; i < 8; i++) simulate();
+  game.grid = true;
+  game.drag = { x: 270, y: 434 };
+  game.pointer = { x: 407, y: 483 };
+  const built = world.parts.filter(body => body.part.built);
+  job.budget = BUDGET - built.reduce((sum, body) => sum + byId[body.part.kind].cost, 0);
+  job.placed = built.length;
+}
+
+function fireAtTower(game, actions) {
+  actions.start(0);
+  game.pointer = demolitionAim(game.world);
+  actions.fire();
+  game.hideGhost = true;
+}
+
+function stageCollapse(game, actions, simulate) {
+  fireAtTower(game, actions);
+  for (let i = 0; i < 46; i++) simulate();
+  game.showcaseAction = true;
+}
+
+function stageGoal(game, actions, simulate) {
+  fireAtTower(game, actions);
+  for (let i = 0; i < 360 && game.phase === 'play'; i++) simulate();
+}
+
+function stageFreeBuild(game, actions, simulate) {
+  actions.start(2);
+  const { world } = game;
+  const ball = rig(world, 314, 258, { x: 475, y: 452 }, false);
+  const deck = addPart(world, 'wood', { x: 765, y: 575, w: 164, h: 18 });
+  for (const x of [709, 819]) {
+    const wheel = addPart(world, 'wheel', { x, y: FLOOR - 21.5 });
+    const axle = { x, y: wheel.position.y };
+    addJoint(world, deck, wheel, axle, axle);
+  }
+  for (let row = 0; row < 4; row++) {
+    addPart(world, 'block', { x: 755, y: 552 - row * 29, w: 52, h: 29 });
+  }
+  addPart(world, 'tnt', { x: 817, y: 545 });
+  // The preassembled showcase rig is yard scenery and uses no player build budget.
+  for (const body of world.parts) body.part.built = false;
+  Body.setVelocity(ball, { x: 10, y: 5 });
+  actions.select(5);
+  game.hideGhost = true;
+  for (let i = 0; i < 31; i++) simulate();
+  game.showcaseAction = true;
+}
+
+export function stageShot(name, game, actions, simulate) {
+  if (name === 'start') stageTitle(game);
+  else if (name === 'build') stageBuild(game, actions, simulate);
+  else if (name === 'collapse') stageCollapse(game, actions, simulate);
+  else if (name === 'goal' || name === 'demolition') stageGoal(game, actions, simulate);
+  else if (name === 'free') stageFreeBuild(game, actions, simulate);
+  else {
+    stageTitle(game);
+    return false;
+  }
+  return true;
+}
+import { AMBER, FLOOR, GREEN, PAPER, RED } from './config.js';
+import { money } from './contracts.js';
+
+export function createEffects(random) {
+  return { particles: [], waves: [], popups: [], meter: 0, peak: 0, shake: 0, flash: 0, random };
+}
+
+export function addPopup(effects, label, amount, x, y) {
+  const last = effects.popups.find(popup => popup.label === label && popup.age < 22);
+  if (last) {
+    last.amount += amount;
+    last.age = 0;
+    return;
+  }
+  effects.popups.push({ label, amount, x, y, age: 0 });
+  if (effects.popups.length > 4) effects.popups.shift();
+}
+
+export function drawPopups(ctx, effects, maxY) {
+  ctx.save();
+  ctx.font = '700 13px "DejaVu Sans Mono", monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  const positions = [];
+  for (const popup of effects.popups) {
+    const value = '+' + money(popup.amount);
+    const label = '  ' + popup.label;
+    const width = Math.ceil(ctx.measureText(value + label).width) + 20;
+    const x = Math.max(32, Math.min(953 - width, popup.x - width - 12));
+    let y = Math.max(220, Math.min(maxY, popup.y - 30 - popup.age * .58));
+    while (positions.some(position => Math.abs(position - y) < 29)) y -= 29;
+    positions.push(y);
+    ctx.globalAlpha = Math.min(1, (90 - popup.age) / 20);
+    ctx.fillStyle = '#1c262ad9';
+    ctx.fillRect(x, y, width, 24);
+    ctx.fillStyle = AMBER;
+    ctx.fillRect(x, y, 2, 24);
+    ctx.fillText(value, x + 10, y + 12);
+    ctx.fillStyle = PAPER;
+    ctx.fillText(label, x + 10 + ctx.measureText(value).width, y + 12);
+  }
+  ctx.restore();
+}
+
+export function burst(effects, x, y, force, material = 'wood') {
+  const random = effects.random;
+  const blast = material === 'blast';
+  const fire = blast || material === 'boom';
+  for (let i = 0; i < Math.min(100, 9 + force * 2.1); i++) {
+    const angle = random() * Math.PI * 2;
+    const speed = (1 + random() * force * .31);
+    const dust = i % 3 === 0 && material !== 'success';
+    const spark = !dust && (material === 'steel' || fire) && i % 2 === 0;
+    const smoke = blast && dust && i % 6 === 0;
+    const flame = blast && !dust && i % 5 === 0;
+    const ttl = dust ? (smoke ? 203 : 38) + random() * 28 :
+      (blast ? 42 : 14) + random() * (material === 'success' ? 74 : 34);
+    effects.particles.push({
+      x, y, vx: Math.cos(angle) * speed * (flame ? .09 : 1),
+      vy: smoke || flame ? -.7 : Math.sin(angle) * speed - 1.8,
+      ttl, max: ttl, dust, smoke, flame, spark, angle, size: dust ? 8 + random() * 22 : 2 + random() * 7,
+      color: blast ? (i % 4 < 2 ? '#fff2cb' : '#ff9a38') :
+        (material === 'success' ? [GREEN, PAPER, AMBER, '#fff'] :
+        fire ? ['#fff6c1', AMBER, RED, '#79534a'] :
+          ['#ffe3ab', '#c88650', '#613e2d', AMBER])[i % 4]
+    });
+  }
+  if (force > 12 && material !== 'success') effects.waves.push({ x, y, age: 0, force });
+  if (material !== 'success') {
+    effects.meter = Math.max(effects.meter, Math.min(1, force / 33));
+    effects.peak = Math.max(effects.peak, effects.meter);
+    effects.shake = Math.max(effects.shake, Math.min(11, force / 4));
+    effects.flash = Math.max(effects.flash, Math.min(.36, force / 160));
+  }
+  if (effects.particles.length > 650) {
+    let discard = effects.particles.length - 650;
+    effects.particles = effects.particles.filter(particle => particle.smoke || particle.flame || discard-- <= 0).slice(-650);
+  }
+}
+
+export function advanceEffects(effects) {
+  for (const particle of effects.particles) {
+    particle.x += particle.vx;
+    particle.y += particle.vy;
+    particle.vx *= particle.dust ? .91 : .988;
+    particle.vy += particle.smoke || particle.flame ? 0 : particle.dust ? -.025 : .19;
+    if (!particle.dust && particle.y > FLOOR) {
+      particle.y = FLOOR;
+      particle.vy *= -.33;
+      particle.vx *= .78;
+    }
+    particle.angle += .13;
+    particle.ttl--;
+  }
+  effects.particles = effects.particles.filter(particle => particle.ttl > 0);
+  effects.waves = effects.waves.filter(wave => ++wave.age < 25);
+  effects.popups = effects.popups.filter(popup => ++popup.age < 90);
+  effects.meter *= .954;
+  effects.shake *= .83;
+  effects.flash *= .65;
+}
+
+export function drawEffects(ctx, effects) {
+  for (const wave of effects.waves) {
+    ctx.globalAlpha = (1 - wave.age / 25) * .75;
+    ctx.strokeStyle = '#ffe9b9';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(wave.x, wave.y, 5 + wave.age * (2 + wave.force / 16), 4 + wave.age * 2.4, -.22, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  for (const particle of effects.particles) {
+    const fade = particle.ttl / particle.max;
+    const { x, y, vx, vy, size } = particle;
+    if (particle.dust) {
+      const r = size * (1.52 - fade * .65);
+      const cloud = ctx.createRadialGradient(x, y, 0, x, y, r);
+      cloud.addColorStop(0, particle.smoke ? '#22252be0' : 'rgba(236,176,119,.65)');
+      cloud.addColorStop(.55, particle.smoke ? '#34323a85' : 'rgba(216,151,104,.29)');
+      cloud.addColorStop(1, particle.smoke ? '#34323a00' : 'rgba(216,151,104,0)');
+      ctx.globalAlpha = fade;
+      ctx.fillStyle = cloud;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    } else if (particle.flame) {
+      const radius = size * 2.3;
+      const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
+      glow.addColorStop(0, '#fff5c9');
+      glow.addColorStop(.36, '#ff9b32');
+      glow.addColorStop(1, '#ff561500');
+      ctx.globalAlpha = fade;
+      ctx.fillStyle = glow;
+      ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    } else if (particle.spark) {
+      ctx.globalAlpha = fade;
+      ctx.strokeStyle = particle.color;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - vx * 2.7, y - vy * 2.7);
+      ctx.stroke();
+    } else {
+      ctx.save();
+      ctx.globalAlpha = fade;
+      ctx.translate(x, y);
+      ctx.rotate(particle.angle);
+      ctx.fillStyle = particle.color;
+      ctx.fillRect(-size / 2, 0, size, Math.max(1.5, size / 3));
+      ctx.restore();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+import { BILL_RATES, BUDGET, CUT_LINE, FLOOR, GOAL } from './config.js';
+import { addPart } from './parts.js';
+
+export const CONTRACTS = [
+  { name: 'Demolition', code: 'A', brief: ['Drop every red block below', 'the cut line in 3 shots.'], hint: 'Aim at the foot of the tower.' },
+  { name: 'Payload', code: 'B', brief: ['Deliver the yellow crate', 'fully inside the green bay.'], hint: 'The bay brakes the crate.' },
+  { name: 'Free build', code: 'C', brief: ['Build whatever you want.', 'File an invoice when ready.'], hint: 'TNT and ammo add charges.' }
+];
+
+export function buildTower(world, x = 685) {
+  const part = (kind, dx, y, w, h, angle = 0, marked = false) => {
+    const body = addPart(world, kind, { x: x + dx, y, w, h, angle }, { marked, protected: true });
+    // Start the preassembled structure at rest. Impacts and TNT wake the pieces.
+    window.Matter.Sleeping.set(body, true);
+  };
+  for (const column of [-148, 0, 148]) {
+    part('steel', column, FLOOR - 54, 108, 17, Math.PI / 2);
+    for (const y of [464, 388, 312]) part('wood', column, y, 58, 15, Math.PI / 2);
+  }
+  for (const span of [-74, 74]) {
+    for (const y of [506, 430, 354, 278]) part(y === 506 ? 'steel' : 'wood', span, y, 146, 17);
+    part('steel', span, 555, 156, 12, span < 0 ? -.57 : .57);
+    part('block', span - 34, 475, 49, 35, 0, true);
+    part('block', span + 33, 475, 49, 35, 0, true);
+    part('block', span + 18, 323, 53, 35, 0, true);
+  }
+  part('tnt', -171, FLOOR - 21, 30, 42);
+  part('tnt', -87, FLOOR - 21, 30, 42);
+}
+
+export function demolitionAim(world) {
+  const barrel = world.parts.find(body => body.part.kind === 'tnt' && body.part.protected);
+  if (barrel) return { x: barrel.position.x, y: barrel.position.y + 9 };
+}
+
+const belowLine = body => body.part.marked && body.vertices.every(vertex => vertex.y >= CUT_LINE);
+
+export function recordDemolition(world, job) {
+  const newlyBelow = world.parts.filter(body => belowLine(body) && !job.demolished.has(body));
+  for (const body of newlyBelow) job.demolished.add(body);
+  return newlyBelow;
+}
+
+export function billLines(job) {
+  return [
+    ['blocks', 'DEMOLISHED BLOCKS', job.demolished.size, BILL_RATES.blocks],
+    ['tnt', 'TNT DETONATIONS', job.detonations, BILL_RATES.tnt],
+    ['ammo', 'CANNON AMMO FEE', job.shots, BILL_RATES.ammo]
+  ].map(([id, label, count, rate]) => ({ id, label, count, rate, amount: count * rate }));
+}
+
+export function totalBill(lines) {
+  return lines.reduce((sum, line) => sum + line.amount, 0);
+}
+
+export function money(amount) {
+  return `${amount < 0 ? '−' : ''}$${Math.abs(amount).toLocaleString('en-US', {
+    minimumFractionDigits: 2, maximumFractionDigits: 2
+  })}`;
+}
+
+export function setupContract(world, index, title = false) {
+  if (index !== 2) addPart(world, 'cannon', { x: 194, y: 594, angle: -.035 }, { protected: true });
+  let crate;
+  if (index === 0 && !title) buildTower(world);
+  if (index === 1) crate = addPart(world, 'crate', { x: 559, y: FLOOR - 26 }, { protected: true });
+  return { index, crate, budget: BUDGET, placed: 0, shots: 0, chaos: 0, hold: 0, result: null,
+    demolished: new Set(), detonations: 0 };
+}
+
+export function getProgress(world, job) {
+  if (job.index === 0) {
+    const marked = world.parts.filter(body => body.part.marked);
+    const below = marked.filter(belowLine).length;
+    return { ready: marked.length > 0 && below === marked.length, label: `${below} / ${marked.length} BELOW LINE`, value: marked.length ? below / marked.length : 0 };
+  }
+  if (job.index === 1) {
+    const { bounds } = job.crate;
+    const ready = bounds.min.x >= GOAL.x && bounds.max.x <= GOAL.x + GOAL.w &&
+      bounds.min.y >= GOAL.y && bounds.max.y <= FLOOR + 3;
+    return { ready, label: ready ? 'CRATE IN BAY' : 'AWAITING DELIVERY', value: ready ? 1 : 0 };
+  }
+  return { ready: job.placed > 0, label: `${job.placed + Math.floor(job.chaos)} POINTS EARNED`, value: Math.min(1, job.placed / 10) };
+}
+
+export function updateContract(world, job) {
+  if (job.result || job.index === 2) return false;
+  const { ready } = getProgress(world, job);
+  job.hold = ready ? job.hold + 1 : 0;
+  return job.hold >= (job.index === 1 ? 4 : 20);
+}
+
+export function finishContract(job) {
+  job.result = {
+    score: job.index === 2 ? job.placed + Math.floor(job.chaos) :
+      Math.max(0, 500 + Math.floor(job.chaos) + job.budget - job.shots * BILL_RATES.ammo),
+    parts: job.placed, shots: job.shots
+  };
+}
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const draws = [];
+const noOp = () => {};
+const gradient = { addColorStop: noOp };
+const status = {};
+const canvas = {
+  dataset: {}, style: {}, clientWidth: 1280, clientHeight: 800,
+  addEventListener: noOp, getContext: () => ctx
+};
+const ctx = new Proxy({
+  canvas, fillText: (value, x, y) => draws.push([String(value), x, y]),
+  createRadialGradient: () => gradient, createLinearGradient: () => gradient,
+  measureText: value => ({ width: String(value).length * 8 })
+}, { get: (target, key) => target[key] ?? noOp });
+globalThis.window = { Matter: require('../game/vendor/matter.min.js'), addEventListener: noOp };
+globalThis.matchMedia = () => ({ matches: false });
+globalThis.requestAnimationFrame = noOp;
+globalThis.document = { createElement: () => canvas, querySelector: s => s === '#game' ? canvas : status };
+const base = pathToFileURL(process.cwd() + '/game/src/');
+const source = fs.readFileSync(new URL('main.js', base), 'utf8')
+  .replaceAll(/from '(\.\/[^']+)'/g, (_, path) => `from '${new URL(path, base)}'`);
+const { getProgress, billLines, totalBill, money } = await import(new URL('contracts.js', base));
+const { render: renderFrame } = await import(new URL('render.js', base));
+let instance = 0;
+const render = async (shot = '') => {
+  draws.length = 0;
+  globalThis.location = { search: '?seed=1&shot=' + shot };
+  return import('data:text/javascript;base64,' + Buffer.from(source +
+    '\nexport { game, actions, simulate, view };\n//' + ++instance).toString('base64'));
+};
+const { game, actions, simulate, view } = await render();
+const assertInvoice = expected => {
+  draws.length = 0;
+  renderFrame(ctx, view, game, actions);
+  assert.equal(game.phase, 'done');
+  assert.equal(totalBill(billLines(game.job)), expected);
+  assert.equal(draws.find(([, x, y]) => x === 741 && y === 68)?.[0], money(expected));
+  assert.equal(draws.find(([, x, y]) => x === 525 && y === 451)?.[0], money(expected));
+  const amounts = draws.filter(([, x, y]) => x === 525 && y >= 320 && y < 415);
+  assert.deepEqual(amounts.map(([value]) => value), billLines(game.job).map(line => money(line.amount)));
+  assert.ok(draws.some(([value]) => value === 'SIMULATION HELD'));
+};
+const run = (frames, stop = () => false) => {
+  for (let i = 0; i < frames && !stop(); i++) simulate();
+};
+const show = () => {
+  return {
+    frame: game.tick, progress: getProgress(game.world, game.job).label,
+    bill: totalBill(billLines(game.job)), tnt: game.job.detonations, shots: game.job.shots,
+    marked: game.world.parts.filter(b => b.part.marked).map(b =>
+      [b.position.x, b.position.y, b.bounds.min.y, b.angle].map(n => +n.toFixed(2)))
+  };
+};
+actions.start(0);
+const poses = () => game.world.parts.map(({ position, angle }) => [position.x, position.y, angle]);
+const rest = poses();
+run(15);
+assert.deepEqual(poses(), rest);
+renderFrame(ctx, view, game, actions);
+assert.ok(draws.some(([value]) => value.includes('SIMULATION LIVE')));
+actions.pause();
+renderFrame(ctx, view, game, actions);
+assert.ok(draws.some(([value]) => value === 'SIMULATION PAUSED'));
+actions.pause();
+console.log('Idle: positions and angles identical after 15 frames', rest.length);
+game.pointer = { x: 514, y: 610 };
+actions.fire();
+for (let i = 1; i <= 360 && game.phase === 'play'; i++) {
+  simulate();
+  if (i >= 38 && i <= 50 && process.env.INSPECT_COLLAPSE) console.log(i, show());
+}
+console.log('Demolition', game.phase, status.textContent, show());
+assertInvoice(1105);
+actions.start(1);
+game.pointer = { x: 559, y: 597 };
+actions.fire();
+run(240, () => game.phase === 'done');
+console.log('Payload', game.phase, status.textContent, show(), game.job.crate.position);
+assertInvoice(25);
+actions.start(2);
+actions.select(6);
+actions.place({ x: 500, y: 599 }, { x: 500, y: 599 });
+actions.place({ x: 500, y: 599 }, { x: 500, y: 599 });
+actions.invoice();
+assert.equal(game.job.detonations, 1);
+assertInvoice(180);
+console.log('Free build', game.phase, status.textContent, show());
+for (const shot of ['collapse', 'build', 'start', 'goal', 'demolition', 'free']) {
+  const { game: staged } = await render(shot);
+  const bill = money(totalBill(billLines(staged.job)));
+  assert.equal(draws.find(([value, x]) => x === 741 && value.includes('$'))?.[0], bill);
+  if (staged.phase === 'done') assert.equal(draws.find(([, x, y]) => x === 525 && y === 451)?.[0], bill);
+  if (shot === 'collapse') {
+    assert.equal(getProgress(staged.world, staged.job).label, '4 / 6 BELOW LINE');
+    assert.equal(staged.job.shots, 1);
+    assert.equal(staged.job.detonations, 2);
+    assert.equal(bill, '$865.00');
+    assert.ok(staged.trail.length > 1);
+  }
+  if (shot === 'goal' || shot === 'demolition') {
+    assert.equal(staged.phase, 'done');
+    assert.equal(bill, '$1,105.00');
+    assert.ok(staged.effects.particles.some(particle => particle.smoke));
+  }
+  if (shot === 'build' || shot === 'start') assert.equal(bill, '$0.00');
+  if (shot === 'free') assert.equal(bill, '$0.00');
+  assert.ok(draws.some(([value]) => value === 'SIMULATION HELD'));
+  console.log('Staged', shot, staged.phase, getProgress(staged.world, staged.job).label, bill,
+    staged.effects.popups.map(({ label, amount }) => [label, amount]));
+  const before = JSON.stringify(draws);
+  await render(shot);
+  assert.equal(JSON.stringify(draws), before);
+}
+game/src/world.js:72:  ctx.fillRect(342, 258, 16, 12);
+game/src/world.js:78:  ctx.arc(550, 374, 5, Math.PI, Math.PI * 2, true);
+game/src/world.js:121:    ctx.fillStyle = '#755047';
+game/src/render.js:228:  if (game.job.index === 2) button(ctx, game, active ? actions.invoice : null, x + 16, 412, 230, 35, 'FILE INVOICE ↵', active);
+game/src/render.js:265:  const simulation = game.paused ? 'SIMULATION PAUSED' : running ? '●  SIMULATION LIVE' : 'SIMULATION HELD';
+ M BUILD-NOTES.md
+ M game/src/effects.js
+ M game/src/main.js
+ M game/src/render.js
+ M game/src/shots.js
+ M game/src/world.js
+ M screenshots/1-collapse.jpg
+ M screenshots/2-build.jpg
+ D screenshots/3-title.jpg
+ M screenshots/4-goal.jpg
+ M shots.json
+?? neon-round2/
+?? neon-round3/
+?? screenshots/3-free-build.jpg
+?? sol-fix-r3b.log
+?? sol-fix-r4.log
+
+exec
+/bin/bash -lc "rg -n 'chaos|burst|random|simulate|stageShot' game/src/main.js
+sed -n '235,275p' game/src/render.js
+sed -n '56,82p' game/src/world.js
+rg -n 'built|rubber|cost' game/src/{parts,config}.js
+node .verify/check.mjs 2>&1 | tail -21
+ls -a .verify" in /home/hatch/workspace/makefun/physics-sandbox
+ succeeded in 564ms:
+4:import { addPopup, advanceEffects, burst, createEffects } from './effects.js';
+7:import { createRandom } from './random.js';
+9:import { stageShot } from './shots.js';
+57:  burst(game.effects, x, y, Math.min(42, force), steel ? 'steel' : 'wood');
+58:  game.job.chaos += force * .32;
+72:  burst(game.effects, x, y, 49, 'blast');
+73:  game.job.chaos += 22;
+117:  burst(game.effects, x + vx * 34, y + vy * 34, 16, 'boom');
+180:  burst(game.effects, p.x, p.y - 18, 29, 'success');
+238:function simulate() {
+255:    burst(game.effects, point.x, point.y, 10, 'steel');
+276:game.frozen = stageShot(params.get('shot'), game, actions, simulate);
+286:    simulate();
+  button(ctx, game, actions.mute, x + 170, 455, 76, 28, game.audio.muted ? 'QUIET M' : 'SOUND M');
+}
+
+function toolbar(ctx, game, actions) {
+  type(ctx, 'PARTS RACK', 24, 676, 12, AMBER, 800);
+  type(ctx, 'DRAG TO SPAN   ·   R ROTATE   ·   SCROLL SIZE   ·   RIGHT CLICK / DEL ERASE',
+    167, 676, 12, MUTED);
+  button(ctx, game, actions.confirm, 1105, 658, 151, 26, 'CLEAR YARD C');
+  for (const [i, tool] of TOOLS.entries()) {
+    const x = 24 + i * 155;
+    const y = 689;
+    const active = i === game.tool;
+    const hover = game.pointer && inside(game.pointer, { x, y, w: 147, h: 73 });
+    rect(ctx, x, y, 147, 73, active ? '#483b29' : hover ? '#374449' : '#263337', active ? AMBER : RULE);
+    if (active) rect(ctx, x, y, 147, 3, AMBER);
+    rect(ctx, x + 9, y + 9, 22, 21, active ? AMBER : '#172125');
+    type(ctx, (i + 1).toString(), x + 20, y + 24, 13, active ? INK : PAPER, 800, MONO, 'center');
+    const scale = tool.long ? Math.min(.73, 60 / tool.w) : .75;
+    drawPart(ctx, tool.id, x + 87, y + 28, tool.w * scale, tool.h * scale, tool.long ? -.17 : 0, false, game.tick);
+    type(ctx, tool.name.toUpperCase(), x + 10, y + 61, 17, active ? AMBER : LIGHT, 900, DISPLAY);
+    type(ctx, `$${tool.cost}`, x + 138, y + 60, 12, MUTED, 600, MONO, 'right');
+    game.buttons.push({ x, y, w: 147, h: 73, run: () => {
+      if (game.phase === 'title') actions.start(0);
+      actions.select(i);
+    } });
+  }
+  const tool = TOOLS[game.tool];
+  type(ctx, game.notice || `SELECTED  /  ${tool.name.toUpperCase()}    ·    ${Math.round(game.scale * 100)}% SCALE`,
+    24, 786, 11, game.notice ? AMBER : MUTED);
+  const running = game.phase === 'play' && (!game.frozen || game.showcaseAction) && !game.paused;
+  const simulation = game.paused ? 'SIMULATION PAUSED' : running ? '●  SIMULATION LIVE' : 'SIMULATION HELD';
+  type(ctx, simulation, 1255, 786, 11, running ? GREEN : AMBER, 700, MONO, 'right');
+}
+
+function title(ctx, game, actions) {
+  const tint = ctx.createLinearGradient(24, 0, 1120, 0);
+  tint.addColorStop(0, '#171e23f5');
+  tint.addColorStop(.46, '#251f22ba');
+  tint.addColorStop(1, '#32212400');
+  rect(ctx, 25, 101, 1230, 551, tint);
+  hazards(ctx, 68, 177, 100);
+  }
+  for (let x = 230; x < 565; x += 20) {
+    ctx.moveTo(x, 271);
+    ctx.lineTo(x + 10, 253);
+    ctx.lineTo(x + 20, 271);
+  }
+  ctx.moveTo(244, 253);
+  ctx.lineTo(318, 213);
+  ctx.lineTo(520, 253);
+  ctx.moveTo(318, 213);
+  ctx.lineTo(318, 253);
+  ctx.stroke();
+  ctx.fillStyle = '#67483f';
+  ctx.fillRect(274, 272, 52, 17);
+  ctx.fillRect(334, 253, 28, 26);
+  ctx.fillStyle = '#df9b60';
+  ctx.fillRect(342, 258, 16, 12);
+  ctx.strokeStyle = '#68493b';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(545, 268);
+  ctx.lineTo(545, 371);
+  ctx.arc(550, 374, 5, Math.PI, Math.PI * 2, true);
+  ctx.stroke();
+}
+
+export function paintYard() {
+game/src/config.js:17:  { id: 'wood', name: 'Timber', cost: 12, w: 112, h: 16, long: true },
+game/src/config.js:18:  { id: 'steel', name: 'Girder', cost: 24, w: 142, h: 19, long: true },
+game/src/config.js:19:  { id: 'plank', name: 'Plank', cost: 8, w: 86, h: 10, long: true },
+game/src/config.js:20:  { id: 'wheel', name: 'Wheel', cost: 18, w: 43, h: 43, round: true },
+game/src/config.js:21:  { id: 'rubber', name: 'Ball', cost: 10, w: 36, h: 36, round: true },
+game/src/config.js:22:  { id: 'rope', name: 'Rope', cost: 9, w: 95, h: 5, long: true },
+game/src/config.js:23:  { id: 'tnt', name: 'TNT', cost: 32, w: 30, h: 42 },
+game/src/config.js:24:  { id: 'cannon', name: 'Cannon', cost: 68, w: 62, h: 36 }
+game/src/parts.js:11:    restitution: ({ rubber: .87, wheel: .32 })[kind] ?? .07,
+game/src/parts.js:17:  body.part = { kind, w, h, built: !!options.built, marked: !!options.marked, protected: !!options.protected };
+game/src/parts.js:87:    joint.built = true;
+game/src/parts.js:90:  const body = addPart(world, tool.id, placement, { built: true });
+game/src/parts.js:95:      if (other && !['shot', 'tnt', 'rubber', 'crate'].includes(other.part.kind)) {
+  shots: 0,
+  marked: []
+}
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+
+  assert.ok(draws.some(([value]) => value === 'SIMULATION HELD'))
+
+    at file:///home/hatch/workspace/makefun/physics-sandbox/.verify/check.mjs:112:10 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: '==',
+  diff: 'simple'
+}
+
+Node.js v24.22.1
+.
+..
+check.mjs
+dossier-first
+dossier-second
+profile
+profile-round3
+round3-first.sha
+round3-second.sha
+
+exec
+/bin/bash -lc "sed -n '42,85p;238,280p' game/src/main.js
+cat game/src/config.js
+sed -n '1,34p' game/src/parts.js
+rg -n \"phase === 'confirm'|PEAK|BUILD BUDGET\" game/src/render.js
+cat game/src/random.js
+git check-ignore -v .verify/check.mjs
+ls -l sol-fix-r4.log" in /home/hatch/workspace/makefun/physics-sandbox
+ succeeded in 6ms:
+  canvas.dataset.phase = phase;
+  canvas.dataset.contract = String(index);
+  status.textContent = phase === 'title' ? 'Crumbleworks. Press Enter to start.' : 'Contract loaded.';
+  if (game.buttons.length) render(ctx, view, game, actions);
+}
+
+function onImpact({ bodyA: a, bodyB: b, collision }) {
+  const vx = a.velocity.x - b.velocity.x;
+  const vy = a.velocity.y - b.velocity.y;
+  const force = Math.abs(vx * collision.normal.x + vy * collision.normal.y);
+  if (force < 3.8) return;
+  for (const body of [a, b]) if (body.isSleeping) Sleeping.set(body, false);
+  const support = collision.supports[0] ?? a.position;
+  const { x, y } = support;
+  const steel = [a, b].some(body => ['steel', 'shot', 'cannon'].includes(body.part?.kind));
+  burst(game.effects, x, y, Math.min(42, force), steel ? 'steel' : 'wood');
+  game.job.chaos += force * .32;
+  game.audio.play(steel ? 'clink' : force > 10 ? 'crack' : 'thud');
+  if (force >= 7) for (const body of [a, b]) {
+    if (body.part?.kind === 'tnt') game.explosions.add(body);
+  }
+}
+
+function explode(body) {
+  if (!game.world.parts.includes(body)) return;
+  const { x, y } = body.position;
+  const before = totalBill(billLines(game.job));
+  removePart(game.world, body);
+  game.job.detonations++;
+  addPopup(game.effects, 'TNT BLAST', totalBill(billLines(game.job)) - before, x, y);
+  burst(game.effects, x, y, 49, 'blast');
+  game.job.chaos += 22;
+  game.audio.play('boom');
+  for (const other of game.world.parts) {
+    if (body.part.protected && other.part.protected && other.isSleeping) Sleeping.set(other, false);
+    const dx = other.position.x - x;
+    const dy = other.position.y - y;
+    const distance = Math.hypot(dx, dy);
+    const towerBlast = body.part.protected && other.part.protected;
+    const radius = towerBlast ? 190 : 148;
+    if (distance >= radius || other.isStatic) continue;
+    const force = (1 - distance / radius) * (towerBlast ? 16 : 24);
+    Body.setVelocity(other, {
+      x: other.velocity.x + (dx / Math.max(1, distance)) * force,
+function simulate() {
+  game.tick++;
+  if (game.tick >= game.noticeUntil) game.notice = '';
+  advanceEffects(game.effects);
+  if (game.phase !== 'play' || game.paused) return;
+  Engine.update(game.world.engine, STEP);
+  for (const body of game.explosions) {
+    game.explosions.delete(body);
+    explode(body);
+  }
+  const before = totalBill(billLines(game.job));
+  const dropped = recordDemolition(game.world, game.job);
+  if (dropped.length) {
+    const { x, y } = dropped[0].position;
+    addPopup(game.effects, 'STRUCTURAL COLLAPSE', totalBill(billLines(game.job)) - before, x, y);
+  }
+  updateJoints(game.world, point => {
+    burst(game.effects, point.x, point.y, 10, 'steel');
+    game.audio.play('snap');
+  });
+  for (const body of [...game.world.parts]) {
+    if (body.part.kind === 'shot' && game.tick - body.part.fired > 330) removePart(game.world, body);
+  }
+  if (game.projectile && game.world.parts.includes(game.projectile) && game.projectile.speed > 6) {
+    game.trail.push({ ...game.projectile.position, tick: game.tick });
+    if (game.trail.length > 24) game.trail.shift();
+  }
+  game.trail = game.trail.filter(point => game.tick - point.tick < 64);
+  if (game.job.index === 1 && !game.job.result && getProgress(game.world, game.job).ready) {
+    const crate = game.job.crate;
+    Body.setVelocity(crate, { x: crate.velocity.x * .36, y: crate.velocity.y * .5 });
+    Body.setAngularVelocity(crate, crate.angularVelocity * .4);
+  }
+  if (updateContract(game.world, game.job)) complete();
+}
+
+fitCanvas(canvas, view);
+start(0, 'title');
+game.frozen = stageShot(params.get('shot'), game, actions, simulate);
+window.addEventListener('resize', () => fitCanvas(canvas, view));
+connectInput(canvas, view, game, actions);
+
+let previous = performance.now();
+export const WIDTH = 1280;
+export const HEIGHT = 800;
+export const YARD = { x: 24, y: 100, w: 1232, h: 553 };
+export const FLOOR = 622;
+export const STEP = 1000 / 60;
+export const BUDGET = 360;
+export const BILL_RATES = { blocks: 120, tnt: 180, ammo: 25 };
+export const CUT_LINE = 491;
+export const GOAL = { x: 801, y: 517, w: 148, h: 105 };
+export const INK = '#1c262a';
+export const PAPER = '#f5dfb2';
+export const AMBER = '#ffbd46';
+export const RED = '#ee6050';
+export const GREEN = '#b8de83';
+
+export const TOOLS = [
+  { id: 'wood', name: 'Timber', cost: 12, w: 112, h: 16, long: true },
+  { id: 'steel', name: 'Girder', cost: 24, w: 142, h: 19, long: true },
+  { id: 'plank', name: 'Plank', cost: 8, w: 86, h: 10, long: true },
+  { id: 'wheel', name: 'Wheel', cost: 18, w: 43, h: 43, round: true },
+  { id: 'rubber', name: 'Ball', cost: 10, w: 36, h: 36, round: true },
+  { id: 'rope', name: 'Rope', cost: 9, w: 95, h: 5, long: true },
+  { id: 'tnt', name: 'TNT', cost: 32, w: 30, h: 42 },
+  { id: 'cannon', name: 'Cannon', cost: 68, w: 62, h: 36 }
+];
+export const byId = Object.fromEntries(TOOLS.map(tool => [tool.id, tool]));
+import { byId, FLOOR } from './config.js';
+
+const { Bodies, Body, Composite, Constraint, Query, Vector } = window.Matter;
+
+export function addPart(world, kind, placement, options = {}) {
+  const spec = byId[kind] ?? { w: 52, h: 52, round: kind === 'shot' };
+  const { x, y, w = spec.w, h = spec.h, angle = 0 } = placement;
+  const physics = {
+    angle, isStatic: options.fixed ?? kind === 'cannon',
+    density: ({ steel: .0035, shot: .019, crate: .0012 })[kind] ?? .0014,
+    restitution: ({ rubber: .87, wheel: .32 })[kind] ?? .07,
+    friction: kind === 'crate' ? .035 : .58,
+    frictionAir: kind === 'crate' ? .017 : .009,
+    collisionFilter: { group: options.group ?? 0 }
+  };
+  const body = spec.round ? Bodies.circle(x, y, w / 2, physics) : Bodies.rectangle(x, y, w, h, physics);
+  body.part = { kind, w, h, built: !!options.built, marked: !!options.marked, protected: !!options.protected };
+  Composite.add(world.engine.world, body);
+  world.parts.push(body);
+  return body;
+}
+
+export function bodyAt(world, point, exclude) {
+  return Query.point(world.parts.filter(body => body !== exclude), point).at(-1);
+}
+
+export function addJoint(world, bodyA, bodyB, anchorA, anchorB, rope = false, length = 0) {
+  const constraint = Constraint.create({
+    bodyA, bodyB,
+    pointA: bodyA ? Vector.sub(anchorA, bodyA.position) : { ...anchorA },
+    pointB: bodyB ? Vector.sub(anchorB, bodyB.position) : { ...anchorB },
+    length, stiffness: rope ? .85 : .76, damping: rope ? .09 : .28
+  });
+  const joint = { constraint, rope, strain: 0 };
+183:    [400, 'BUILD BUDGET', `$${game.job.budget}`],
+198:  type(ctx, `PEAK ${Math.round(game.effects.peak * 100)}%`, 1255, 64, 13, AMBER, 700, MONO, 'right');
+291:  if (game.phase === 'confirm') {
+// A small seeded random number generator (mulberry32): the same seed gives the same game,
+// which is what makes the screenshot scenes repeatable.
+
+export function createRandom(seed) {
+  let a = seed | 0;
+  return function random() {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+.gitignore:2:/.verify/	.verify/check.mjs
+-rw-rw---- 1 root nogroup 63497 Nov 29 21:36 sol-fix-r4.log
+
+codex
+I reproduced the stale footer assertion. The code also shows that impacts add to the Free Build score and the staged crates have no rack price. I’ll measure the collision and report the rendered score alongside the placed-part count.
+apply patch
+patch: completed
+/tmp/crumbleworks-probe.mjs
+diff --git a//tmp/crumbleworks-probe.mjs b//tmp/crumbleworks-probe.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c323099e3e990193eaf70c5eb8874da097e420f4
+--- /dev/null
++++ b//tmp/crumbleworks-probe.mjs
+@@ -0,0 +1,46 @@
++import fs from 'node:fs';
++import { pathToFileURL } from 'node:url';
++import { createRequire } from 'node:module';
++
++const base = pathToFileURL(process.cwd() + '/game/src/');
++const require = createRequire(base);
++const noop = () => {};
++const gradient = { addColorStop: noop };
++const status = {};
++const canvas = { dataset: {}, style: {}, clientWidth: 1280, clientHeight: 800,
++  addEventListener: noop, getContext: () => ctx };
++const ctx = new Proxy({ canvas, createLinearGradient: () => gradient,
++  createRadialGradient: () => gradient, measureText: value => ({ width: String(value).length * 8 })
++}, { get: (target, key) => target[key] ?? noop });
++globalThis.window = { Matter: require('../vendor/matter.min.js'), addEventListener: noop };
++globalThis.matchMedia = () => ({ matches: false });
++globalThis.document = { createElement: () => canvas, querySelector: s => s === '#game' ? canvas : status };
++globalThis.requestAnimationFrame = noop;
++globalThis.location = { search: '?seed=1&shot=free' };
++const read = name => fs.readFileSync(new URL(name, base), 'utf8')
++  .replaceAll(/from '(\.\/[^']+)'/g, (_, path) => `from '${new URL(path, base)}'`);
++const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64');
++const [towerX, top, ballX, ballY, vx, vy] = process.argv.slice(2).map(Number);
++let shots = read('shots.js').replace(/i < \d+; i\+\+\) simulate\(\);\n  game.showcaseAction = true;\n}\n\nexport/, 'i < 0; i++) simulate();\n  game.showcaseAction = true;\n}\n\nexport');
++if (towerX) shots = shots.replace(/rig\(world, \d+, \d+, \{ x: \d+, y: \d+ \}, false\)/,
++  `rig(world, ${towerX}, ${top}, { x: ${ballX}, y: ${ballY} }, false)`);
++if (vx !== undefined) shots = shots.replace(/Body.setVelocity\(ball, \{ x: [\d.]+, y: [\d.]+ \}\)/,
++  `Body.setVelocity(ball, { x: ${vx}, y: ${vy} })`);
++const { game, simulate } = await import(moduleUrl(read('main.js')
++  .replace(new URL('shots.js', base).href, moduleUrl(shots)) + '\nexport { game, simulate };'));
++const { billLines, totalBill, getProgress } = await import(new URL('contracts.js', base));
++const ball = game.world.parts.find(body => body.part.kind === 'rubber');
++const crates = game.world.parts.filter(body => body.part.kind === 'block');
++const initial = crates.map(({ position }) => ({ ...position }));
++const round = number => +number.toFixed(2);
++if (game.tick !== 0) throw Error('Probe must start at tick zero');
++for (let step = 1; step <= 56; step++) {
++  simulate();
++  if (step < 31) continue;
++  console.log(step, [ball.position.x, ball.position.y].map(round),
++    'peak/load', [game.effects.peak, game.effects.meter].map(round),
++    'sparks', game.effects.particles.filter(p => p.spark).length,
++    'TNT', game.job.detonations, 'bill', totalBill(billLines(game.job)),
++    'crates', crates.map(({position}, i) => round(Math.hypot(position.x - initial[i].x, position.y - initial[i].y))),
++    'budget', game.job.budget, getProgress(game.world, game.job).label);
++}
+
+exec
+/bin/bash -lc 'node /tmp/crumbleworks-probe.mjs
+node /tmp/crumbleworks-probe.mjs 314 285 475 479' in /home/hatch/workspace/makefun/physics-sandbox
+ succeeded in 514ms:
+31 [ 726.54, 411.9 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 1.13, 3.42, 4.11, 17.79 ] budget 360 0 POINTS EARNED
+32 [ 729.33, 408.98 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 0.4, 2.97, 3.71, 20.84 ] budget 360 0 POINTS EARNED
+33 [ 731.89, 406.18 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 1.78, 3.77, 4.41, 23.72 ] budget 360 0 POINTS EARNED
+34 [ 734.25, 403.52 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 1.95, 4.74, 5.39, 25.84 ] budget 360 0 POINTS EARNED
+35 [ 736.4, 401.01 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 1.32, 5.46, 6.24, 27.54 ] budget 360 0 POINTS EARNED
+36 [ 738.35, 398.66 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 3.84, 5.99, 6.86, 29.16 ] budget 360 0 POINTS EARNED
+37 [ 740.13, 396.47 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 3.19, 6.39, 7.31, 30.56 ] budget 360 0 POINTS EARNED
+38 [ 741.72, 394.45 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 4.76, 6.57, 7.38, 31.83 ] budget 360 0 POINTS EARNED
+39 [ 743.13, 392.6 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 3.04, 7.14, 7.39, 32.98 ] budget 360 0 POINTS EARNED
+40 [ 744.39, 390.94 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 4, 7.78, 8.02, 34.03 ] budget 360 0 POINTS EARNED
+41 [ 745.48, 389.46 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 3.02, 7.52, 7.73, 34.91 ] budget 360 0 POINTS EARNED
+42 [ 746.42, 388.16 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 3.61, 7.73, 7.93, 35.76 ] budget 360 0 POINTS EARNED
+43 [ 747.21, 387.06 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 2.43, 7.49, 7.76, 37.04 ] budget 360 0 POINTS EARNED
+44 [ 747.85, 386.15 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 2.98, 7.78, 8.12, 37.93 ] budget 360 0 POINTS EARNED
+45 [ 748.36, 385.43 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 2.11, 7.66, 7.81, 39.68 ] budget 360 0 POINTS EARNED
+46 [ 748.72, 384.9 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 2.63, 7.88, 7.81, 41.15 ] budget 360 0 POINTS EARNED
+47 [ 748.96, 384.56 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 2, 8.07, 7.96, 42.32 ] budget 360 0 POINTS EARNED
+48 [ 749.06, 384.42 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 3.03, 8.74, 8.47, 43.3 ] budget 360 0 POINTS EARNED
+49 [ 749.02, 384.46 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 1.88, 8.64, 8.23, 45.45 ] budget 360 0 POINTS EARNED
+50 [ 748.86, 384.7 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 1.56, 8.92, 8.36, 47.08 ] budget 360 0 POINTS EARNED
+51 [ 748.58, 385.11 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 1.84, 9.21, 8.69, 48.4 ] budget 360 0 POINTS EARNED
+52 [ 748.16, 385.71 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 1.43, 9.38, 8.58, 50.54 ] budget 360 0 POINTS EARNED
+53 [ 747.61, 386.49 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 2.04, 9.71, 9.12, 52.27 ] budget 360 0 POINTS EARNED
+54 [ 746.93, 387.45 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 0.79, 9.97, 9.42, 54.28 ] budget 360 0 POINTS EARNED
+55 [ 746.13, 388.57 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 1.71, 10.36, 9.94, 56.38 ] budget 360 0 POINTS EARNED
+56 [ 745.19, 389.86 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 1.5, 10.64, 10.43, 58.63 ] budget 360 0 POINTS EARNED
+31 [ 711.74, 452.78 ] peak/load [ 0.22, 0.15 ] sparks 0 TNT 0 bill 0 crates [ 1.02, 0.79, 4.26, 56.18 ] budget 360 2 POINTS EARNED
+32 [ 712.93, 451.76 ] peak/load [ 0.22, 0.15 ] sparks 0 TNT 0 bill 0 crates [ 2.42, 2.3, 4.9, 63.3 ] budget 360 2 POINTS EARNED
+33 [ 713.95, 450.87 ] peak/load [ 0.22, 0.14 ] sparks 0 TNT 0 bill 0 crates [ 2.38, 2.25, 6.13, 70.38 ] budget 360 2 POINTS EARNED
+34 [ 714.83, 450.1 ] peak/load [ 0.22, 0.13 ] sparks 0 TNT 0 bill 0 crates [ 0.22, 1.37, 7.75, 77.44 ] budget 360 2 POINTS EARNED
+35 [ 715.55, 449.45 ] peak/load [ 0.22, 0.13 ] sparks 0 TNT 0 bill 0 crates [ 1.91, 2.31, 8.4, 84.48 ] budget 360 2 POINTS EARNED
+36 [ 716.13, 448.94 ] peak/load [ 0.22, 0.12 ] sparks 0 TNT 0 bill 0 crates [ 2.58, 3.8, 8.88, 91.5 ] budget 360 2 POINTS EARNED
+37 [ 716.56, 448.55 ] peak/load [ 0.22, 0.12 ] sparks 0 TNT 0 bill 0 crates [ 3.03, 3.56, 10.07, 98.53 ] budget 360 2 POINTS EARNED
+38 [ 716.85, 448.29 ] peak/load [ 0.22, 0.11 ] sparks 0 TNT 0 bill 0 crates [ 0.19, 2.49, 11.62, 105.56 ] budget 360 2 POINTS EARNED
+39 [ 717, 448.15 ] peak/load [ 0.22, 0.11 ] sparks 0 TNT 0 bill 0 crates [ 2.16, 3.37, 12.16, 112.6 ] budget 360 2 POINTS EARNED
+40 [ 717.01, 448.14 ] peak/load [ 0.22, 0.1 ] sparks 0 TNT 0 bill 0 crates [ 2.81, 4.79, 12.53, 119.65 ] budget 360 2 POINTS EARNED
+41 [ 716.88, 448.26 ] peak/load [ 0.22, 0.1 ] sparks 0 TNT 0 bill 0 crates [ 3.15, 4.49, 13.61, 126.74 ] budget 360 2 POINTS EARNED
+42 [ 716.61, 448.51 ] peak/load [ 0.22, 0.09 ] sparks 0 TNT 0 bill 0 crates [ 0.27, 3.47, 14.99, 133.86 ] budget 360 2 POINTS EARNED
+43 [ 716.2, 448.87 ] peak/load [ 0.22, 0.09 ] sparks 0 TNT 0 bill 0 crates [ 2.21, 4.23, 15.45, 141.02 ] budget 360 2 POINTS EARNED
+44 [ 715.67, 449.35 ] peak/load [ 0.22, 0.08 ] sparks 0 TNT 0 bill 0 crates [ 1.01, 3.76, 16.78, 148.22 ] budget 360 2 POINTS EARNED
+45 [ 714.99, 449.95 ] peak/load [ 0.22, 0.08 ] sparks 0 TNT 0 bill 0 crates [ 1.21, 4.09, 17.16, 155.48 ] budget 360 2 POINTS EARNED
+46 [ 714.18, 450.67 ] peak/load [ 0.22, 0.08 ] sparks 0 TNT 0 bill 0 crates [ 1.81, 4.29, 18.36, 162.79 ] budget 360 2 POINTS EARNED
+47 [ 713.24, 451.49 ] peak/load [ 0.22, 0.07 ] sparks 0 TNT 0 bill 0 crates [ 1.01, 4.55, 18.66, 170.17 ] budget 360 2 POINTS EARNED
+48 [ 712.17, 452.41 ] peak/load [ 0.22, 0.07 ] sparks 0 TNT 0 bill 0 crates [ 4.18, 5.25, 18.9, 177.62 ] budget 360 2 POINTS EARNED
+49 [ 710.96, 453.44 ] peak/load [ 0.22, 0.07 ] sparks 0 TNT 0 bill 0 crates [ 2.09, 5.59, 19.59, 185.15 ] budget 360 2 POINTS EARNED
+50 [ 709.62, 454.56 ] peak/load [ 0.22, 0.06 ] sparks 0 TNT 0 bill 0 crates [ 2.83, 5.98, 20.37, 192.76 ] budget 360 2 POINTS EARNED
+51 [ 708.14, 455.77 ] peak/load [ 0.22, 0.06 ] sparks 0 TNT 0 bill 0 crates [ 2.51, 6.39, 20.67, 200.45 ] budget 360 2 POINTS EARNED
+52 [ 706.54, 457.07 ] peak/load [ 0.22, 0.06 ] sparks 0 TNT 0 bill 0 crates [ 5.14, 7.14, 21.03, 208.23 ] budget 360 2 POINTS EARNED
+53 [ 704.8, 458.44 ] peak/load [ 0.22, 0.05 ] sparks 0 TNT 0 bill 0 crates [ 3.59, 7.59, 21.45, 216.11 ] budget 360 2 POINTS EARNED
+54 [ 702.93, 459.89 ] peak/load [ 0.22, 0.05 ] sparks 0 TNT 0 bill 0 crates [ 4.84, 8.09, 21.88, 224.09 ] budget 360 2 POINTS EARNED
+55 [ 700.92, 461.4 ] peak/load [ 0.22, 0.05 ] sparks 0 TNT 0 bill 0 crates [ 5.61, 8.49, 22.18, 232.17 ] budget 360 2 POINTS EARNED
+56 [ 698.79, 462.97 ] peak/load [ 0.22, 0.05 ] sparks 0 TNT 0 bill 0 crates [ 6.74, 8.54, 22.26, 240.36 ] budget 360 2 POINTS EARNED
+
+exec
+/bin/bash -lc "for args in '360 285 521 495' '360 285 520 515' '360 285 520 520 8 5' '344 285 505 520' '330 285 491 510' '360 285 521 510' '314 285 475 512'; do 
+ echo \""'$args"
+ node /tmp/crumbleworks-probe.mjs $args | awk '"'NR==1 || ("'$0 ~ /sparks [1-9]/ && $0 ~ /TNT 0/)'"' | head -6
+done
+rg -n 'createEffects|createRandom' game/src/main.js
+sed -n '283,315p' game/src/render.js
+rg -n 'part.kind|strain' game/src/parts.js" in /home/hatch/workspace/makefun/physics-sandbox
+ succeeded in 2021ms:
+360 285 521 495
+31 [ 699.97, 503.18 ] peak/load [ 0.27, 0.15 ] sparks 0 TNT 0 bill 0 crates [ 4.3, 32.01, 57.7, 96.88 ] budget 360 8 POINTS EARNED
+360 285 520 515
+31 [ 710.3, 519.08 ] peak/load [ 0.28, 0.15 ] sparks 0 TNT 0 bill 0 crates [ 13.54, 33.78, 69.19, 38.54 ] budget 360 7 POINTS EARNED
+360 285 520 520 8 5
+31 [ 710.21, 524.03 ] peak/load [ 0.17, 0.11 ] sparks 0 TNT 0 bill 0 crates [ 13.33, 29.28, 8.28, 2.74 ] budget 360 3 POINTS EARNED
+344 285 505 520
+31 [ 713.8, 515.02 ] peak/load [ 0.26, 0.15 ] sparks 0 TNT 0 bill 0 crates [ 11.76, 45.44, 33.39, 17.98 ] budget 360 4 POINTS EARNED
+330 285 491 510
+31 [ 710.7, 498.83 ] peak/load [ 0.25, 0.15 ] sparks 0 TNT 0 bill 0 crates [ 2.85, 29.41, 54.49, 17.66 ] budget 360 5 POINTS EARNED
+360 285 521 510
+31 [ 712.7, 512.74 ] peak/load [ 0.28, 0.15 ] sparks 0 TNT 0 bill 0 crates [ 12.13, 39.81, 70.88, 29.29 ] budget 360 7 POINTS EARNED
+314 285 475 512
+31 [ 711.1, 490.61 ] peak/load [ 0.23, 0.16 ] sparks 0 TNT 0 bill 0 crates [ 2.85, 15.56, 35.86, 14.13 ] budget 360 2 POINTS EARNED
+4:import { addPopup, advanceEffects, burst, createEffects } from './effects.js';
+7:import { createRandom } from './random.js';
+33:    world: createWorld(), effects: createEffects(createRandom(seed + index * 29)),
+  type(ctx, '1–8  SELECT PART     DRAG  BUILD     R  ROTATE     SCROLL  SIZE     SPACE  FIRE     P  PAUSE     M  MUTE',
+    68, 634, 13, LIGHT);
+}
+
+function overlay(ctx, game, actions, lines, total) {
+  if (!['done', 'confirm'].includes(game.phase)) return;
+  game.buttons.length = 0;
+  rect(ctx, 25, 101, 1230, 551, '#18212440');
+  if (game.phase === 'confirm') {
+    const x = 106;
+    const y = 222;
+    rect(ctx, x + 8, y + 8, 559, 310, '#171e2397');
+    rect(ctx, x, y, 559, 310, PAPER, '#fff0cd');
+    hazards(ctx, x, y, 559);
+    type(ctx, 'CLEAR PLAYER PARTS?', x + 26, y + 91, 45, INK, 950, DISPLAY);
+    type(ctx, 'Salvage your builds and recover their cost.', x + 27, y + 137, 15, INK);
+    button(ctx, game, actions.clear, x + 27, y + 210, 229, 48, 'CLEAR YARD ↵', true);
+    button(ctx, game, actions.resume, x + 267, y + 210, 261, 48, 'CANCEL ESC');
+    return;
+  }
+  const x = 58;
+  const y = 163;
+  const width = 492;
+  rect(ctx, x + 8, y + 8, width, 401, '#171e2397');
+  rect(ctx, x, y, width, 401, PAPER, '#fff0cd');
+  hazards(ctx, x, y, width);
+  const { code, name } = CONTRACTS[game.job.index];
+  const left = x + 25;
+  const right = x + width - 25;
+  type(ctx, `CONTRACT ${code} / ${name.toUpperCase()}`, left, y + 32, 12, '#685232');
+  type(ctx, 'CRUMBLEWORKS —', left, y + 64, 26, INK, 950, DISPLAY);
+  type(ctx, 'DAMAGE INVOICE', left, y + 99, 36, INK, 950, DISPLAY);
+  type(ctx, 'INVOICE #001', right, y + 32, 12, '#685232', 600, MONO, 'right');
+3:const { Bodies, Body, Composite, Constraint, Query, Vector } = window.Matter;
+28:  const constraint = Constraint.create({
+34:  const joint = { constraint, rope, strain: 0 };
+36:  Composite.add(world.engine.world, constraint);
+41:  return [Constraint.pointAWorld(joint.constraint), Constraint.pointBWorld(joint.constraint)];
+45:  Composite.remove(world.engine.world, joint.constraint);
+51:    const { bodyA, bodyB } = joint.constraint;
+95:      if (other && !['shot', 'tnt', 'rubber', 'crate'].includes(other.part.kind)) {
+97:        if (tool.id === 'wheel' || other.part.kind === 'wheel') {
+116:    const stretch = Math.hypot(a.x - b.x, a.y - b.y) - joint.constraint.length;
+117:    joint.strain = Math.max(joint.strain * .85, stretch / (joint.rope ? 36 : 16));
+118:    joint.overload = joint.strain > 1 ? (joint.overload ?? 0) + 1 : 0;
+
+apply patch
+patch: completed
+/tmp/crumbleworks-probe.mjs
+diff --git a//tmp/crumbleworks-probe.mjs b//tmp/crumbleworks-probe.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ac9248bf50a566aa9f87123dbd5faf61e27827f0
+--- /dev/null
++++ b//tmp/crumbleworks-probe.mjs
+@@ -0,0 +1,47 @@
++import fs from 'node:fs';
++import { pathToFileURL } from 'node:url';
++import { createRequire } from 'node:module';
++
++const base = pathToFileURL(process.cwd() + '/game/src/');
++const require = createRequire(base);
++const noop = () => {};
++const gradient = { addColorStop: noop };
++const status = {};
++const canvas = { dataset: {}, style: {}, clientWidth: 1280, clientHeight: 800,
++  addEventListener: noop, getContext: () => ctx };
++const ctx = new Proxy({ canvas, createLinearGradient: () => gradient,
++  createRadialGradient: () => gradient, measureText: value => ({ width: String(value).length * 8 })
++}, { get: (target, key) => target[key] ?? noop });
++globalThis.window = { Matter: require('../vendor/matter.min.js'), addEventListener: noop };
++globalThis.matchMedia = () => ({ matches: false });
++globalThis.document = { createElement: () => canvas, querySelector: s => s === '#game' ? canvas : status };
++globalThis.requestAnimationFrame = noop;
++globalThis.location = { search: '?seed=1&shot=free' };
++const read = name => fs.readFileSync(new URL(name, base), 'utf8')
++  .replaceAll(/from '(\.\/[^']+)'/g, (_, path) => `from '${new URL(path, base)}'`);
++const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64');
++const [towerX, top, ballX, ballY, vx, vy] = process.argv.slice(2).map(Number);
++let shots = read('shots.js').replace(/i < \d+; i\+\+\) simulate\(\);\n  game.showcaseAction = true;\n}\n\nexport/, 'i < 0; i++) simulate();\n  game.showcaseAction = true;\n}\n\nexport');
++if (towerX) shots = shots.replace(/rig\(world, \d+, \d+, \{ x: \d+, y: \d+ \}, false\)/,
++  `rig(world, ${towerX}, ${top}, { x: ${ballX}, y: ${ballY} }, false)`);
++if (vx !== undefined) shots = shots.replace(/Body.setVelocity\(ball, \{ x: [\d.]+, y: [\d.]+ \}\)/,
++  `Body.setVelocity(ball, { x: ${vx}, y: ${vy} })`);
++if (process.env.STEEL_DECK) shots = shots.replace("const deck = addPart(world, 'wood'", "const deck = addPart(world, 'steel'");
++const { game, simulate } = await import(moduleUrl(read('main.js')
++  .replace(new URL('shots.js', base).href, moduleUrl(shots)) + '\nexport { game, simulate };'));
++const { billLines, totalBill, getProgress } = await import(new URL('contracts.js', base));
++const ball = game.world.parts.find(body => body.part.kind === 'rubber');
++const crates = game.world.parts.filter(body => body.part.kind === 'block');
++const initial = crates.map(({ position }) => ({ ...position }));
++const round = number => +number.toFixed(2);
++if (game.tick !== 0) throw Error('Probe must start at tick zero');
++for (let step = 1; step <= 56; step++) {
++  simulate();
++  if (step < 31) continue;
++  console.log(step, [ball.position.x, ball.position.y].map(round),
++    'peak/load', [game.effects.peak, game.effects.meter].map(round),
++    'sparks', game.effects.particles.filter(p => p.spark).length,
++    'TNT', game.job.detonations, 'bill', totalBill(billLines(game.job)),
++    'crates', crates.map(({position}, i) => round(Math.hypot(position.x - initial[i].x, position.y - initial[i].y))),
++    'budget', game.job.budget, getProgress(game.world, game.job).label);
++}
+
+exec
+/bin/bash -lc 'for y in 530 540 550 560 570; do
+ STEEL_DECK=1 node /tmp/crumbleworks-probe.mjs 360 285 521 "$y" | awk '"'NR==1 || ("'$0 ~ /sparks [1-9]/ && $0 ~ /TNT 0/)'"' | head -4
+done
+sed -n '43,57p' game/src/world.js
+rg -n 'token|usage' sol-fix-r4.log | cut -c1-180 | tail -8" in /home/hatch/workspace/makefun/physics-sandbox
+ succeeded in 1077ms:
+31 [ 665.45, 545.67 ] peak/load [ 0.24, 0.1 ] sparks 5 TNT 0 bill 0 crates [ 31.9, 15.6, 10.26, 5.18 ] budget 360 3 POINTS EARNED
+32 [ 665.46, 545.67 ] peak/load [ 0.24, 0.1 ] sparks 5 TNT 0 bill 0 crates [ 33.75, 16.04, 11.05, 6.14 ] budget 360 3 POINTS EARNED
+33 [ 665.43, 545.67 ] peak/load [ 0.24, 0.09 ] sparks 4 TNT 0 bill 0 crates [ 34.35, 16.55, 11.26, 7.29 ] budget 360 3 POINTS EARNED
+34 [ 665.35, 545.69 ] peak/load [ 0.24, 0.09 ] sparks 3 TNT 0 bill 0 crates [ 35.46, 17.09, 11.98, 7.22 ] budget 360 3 POINTS EARNED
+31 [ 623.58, 558.93 ] peak/load [ 0.28, 0.12 ] sparks 7 TNT 0 bill 0 crates [ 37.87, 20.65, 15.35, 9.53 ] budget 360 2 POINTS EARNED
+32 [ 621.95, 558.95 ] peak/load [ 0.28, 0.11 ] sparks 7 TNT 0 bill 0 crates [ 39.14, 21.04, 15.67, 9.79 ] budget 360 2 POINTS EARNED
+33 [ 620.33, 558.96 ] peak/load [ 0.28, 0.11 ] sparks 6 TNT 0 bill 0 crates [ 40.43, 21.33, 16.05, 10.5 ] budget 360 2 POINTS EARNED
+34 [ 618.72, 558.96 ] peak/load [ 0.28, 0.1 ] sparks 5 TNT 0 bill 0 crates [ 41.41, 21.72, 16.47, 11.06 ] budget 360 2 POINTS EARNED
+31 [ 613.83, 568.21 ] peak/load [ 0.3, 0.13 ] sparks 7 TNT 0 bill 0 crates [ 44.32, 21.87, 14.45, 7.74 ] budget 360 3 POINTS EARNED
+32 [ 611.85, 568.16 ] peak/load [ 0.3, 0.12 ] sparks 7 TNT 0 bill 0 crates [ 46.11, 21.6, 15.86, 9.55 ] budget 360 3 POINTS EARNED
+33 [ 609.89, 568.09 ] peak/load [ 0.3, 0.12 ] sparks 6 TNT 0 bill 0 crates [ 47.83, 23.79, 16.52, 10.31 ] budget 360 3 POINTS EARNED
+34 [ 607.97, 568.02 ] peak/load [ 0.3, 0.11 ] sparks 5 TNT 0 bill 0 crates [ 50.6, 24.61, 17.5, 11.64 ] budget 360 3 POINTS EARNED
+31 [ 608.85, 577.42 ] peak/load [ 0.3, 0.13 ] sparks 7 TNT 0 bill 0 crates [ 41.94, 19.79, 12.2, 5.29 ] budget 360 3 POINTS EARNED
+32 [ 606.66, 577.33 ] peak/load [ 0.3, 0.12 ] sparks 7 TNT 0 bill 0 crates [ 43.78, 20.1, 12.53, 5.59 ] budget 360 3 POINTS EARNED
+33 [ 604.5, 577.22 ] peak/load [ 0.3, 0.12 ] sparks 6 TNT 0 bill 0 crates [ 45.7, 20.44, 12.57, 5.28 ] budget 360 3 POINTS EARNED
+34 [ 602.38, 577.1 ] peak/load [ 0.3, 0.11 ] sparks 5 TNT 0 bill 0 crates [ 47.58, 21.1, 12.98, 5.78 ] budget 360 3 POINTS EARNED
+31 [ 603.4, 586.58 ] peak/load [ 0.3, 0.13 ] sparks 7 TNT 0 bill 0 crates [ 40.95, 21.68, 15.93, 10.55 ] budget 360 3 POINTS EARNED
+32 [ 600.96, 586.43 ] peak/load [ 0.3, 0.12 ] sparks 7 TNT 0 bill 0 crates [ 42.49, 22.69, 16.95, 11.67 ] budget 360 3 POINTS EARNED
+33 [ 598.57, 586.27 ] peak/load [ 0.3, 0.12 ] sparks 6 TNT 0 bill 0 crates [ 43.82, 23.26, 17.53, 12.97 ] budget 360 3 POINTS EARNED
+34 [ 596.21, 586.09 ] peak/load [ 0.3, 0.11 ] sparks 5 TNT 0 bill 0 crates [ 45.66, 23.97, 18.6, 13.62 ] budget 360 3 POINTS EARNED
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.rect(304, 257, 28, 343);
+  ctx.moveTo(223, 271);
+  ctx.lineTo(603, 271);
+  ctx.lineTo(567, 253);
+  ctx.lineTo(225, 253);
+  ctx.closePath();
+  for (let y = 272; y < 580; y += 22) {
+    ctx.moveTo(304, y);
+    ctx.lineTo(332, y + 22);
+    ctx.lineTo(304, y + 22);
+  }
+  for (let x = 230; x < 565; x += 20) {
+127:- End with a short summary + tokens used.
+275:- Source: Gemini Task round-2 critique (physics-neon-round2, 17,139 bytes, arrived 03:33). Implemented ALL P0/P1/P2 items in one Sol session (01a2289e, 68,706 tokens): CUT LINE
+287:description: Agent-first coding mode for any coding agent and language. Optimises for the next agent, not a human reader - fewest billed tokens (calls, output, context) per cor
+291:The code you write will be read and maintained by agents. Optimise for that: the fewest billed tokens per correct and secure result. Every model call re-reads the whole context
+1517:rg -n 'token|usage' sol-fix-r4.log | cut -c1-180 | tail -8" in /home/hatch/workspace/makefun/physics-sandbox
+
+exec
+/bin/bash -lc 'for vx in 6 7 8 9; do
+ echo "$vx"
+ STEEL_DECK=1 node /tmp/crumbleworks-probe.mjs 360 285 521 530 "$vx" 5 | head -5
+done
+sed -n '"'170,203p' game/src/render.js
+rg -n 'function (erase|clear)|byId\\[' game/src/main.js" in /home/hatch/workspace/makefun/physics-sandbox
+ succeeded in 2390ms:
+6
+31 [ 666.83, 545.42 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 8.23, 7.9, 7.58, 7.16 ] budget 360 0 POINTS EARNED
+32 [ 667.28, 545.33 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 8.5, 8.29, 8.16, 7.94 ] budget 360 0 POINTS EARNED
+33 [ 667.64, 545.27 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 8.7, 8.57, 8.64, 8.65 ] budget 360 0 POINTS EARNED
+34 [ 668.07, 545.19 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 8.89, 8.84, 9.12, 9.37 ] budget 360 0 POINTS EARNED
+35 [ 668.01, 545.2 ] peak/load [ 0, 0 ] sparks 0 TNT 0 bill 0 crates [ 8.96, 9.03, 9.49, 9.96 ] budget 360 0 POINTS EARNED
+7
+31 [ 669.8, 544.85 ] peak/load [ 0.12, 0.07 ] sparks 6 TNT 0 bill 0 crates [ 9.63, 8.35, 7.73, 7.25 ] budget 360 1 POINTS EARNED
+32 [ 670.2, 544.78 ] peak/load [ 0.12, 0.06 ] sparks 6 TNT 0 bill 0 crates [ 9.86, 8.84, 8.5, 8.1 ] budget 360 1 POINTS EARNED
+33 [ 670.53, 544.71 ] peak/load [ 0.12, 0.06 ] sparks 5 TNT 0 bill 0 crates [ 10.31, 9.43, 9.23, 8.99 ] budget 360 1 POINTS EARNED
+34 [ 670.81, 544.65 ] peak/load [ 0.12, 0.06 ] sparks 5 TNT 0 bill 0 crates [ 10.86, 10.06, 9.93, 9.93 ] budget 360 1 POINTS EARNED
+35 [ 671.02, 544.61 ] peak/load [ 0.12, 0.06 ] sparks 5 TNT 0 bill 0 crates [ 11.16, 10.46, 10.52, 10.83 ] budget 360 1 POINTS EARNED
+8
+31 [ 670.65, 544.69 ] peak/load [ 0.14, 0.07 ] sparks 5 TNT 0 bill 0 crates [ 14.12, 11.27, 11.42, 10.67 ] budget 360 1 POINTS EARNED
+32 [ 671.02, 544.61 ] peak/load [ 0.14, 0.07 ] sparks 5 TNT 0 bill 0 crates [ 14.81, 12.13, 11.66, 11.15 ] budget 360 1 POINTS EARNED
+33 [ 671.33, 544.55 ] peak/load [ 0.14, 0.06 ] sparks 5 TNT 0 bill 0 crates [ 15.36, 12.69, 12.56, 12.26 ] budget 360 1 POINTS EARNED
+34 [ 671.58, 544.5 ] peak/load [ 0.14, 0.06 ] sparks 5 TNT 0 bill 0 crates [ 15.96, 13.49, 13.45, 13.25 ] budget 360 1 POINTS EARNED
+35 [ 671.78, 544.46 ] peak/load [ 0.14, 0.06 ] sparks 5 TNT 0 bill 0 crates [ 16.35, 14.25, 14.46, 14.48 ] budget 360 1 POINTS EARNED
+9
+31 [ 675.49, 543.67 ] peak/load [ 0.16, 0.08 ] sparks 6 TNT 0 bill 0 crates [ 21.67, 11.74, 8.33, 5.85 ] budget 360 3 POINTS EARNED
+32 [ 675.9, 543.58 ] peak/load [ 0.16, 0.07 ] sparks 5 TNT 0 bill 0 crates [ 22.46, 12.33, 8.99, 6.63 ] budget 360 3 POINTS EARNED
+33 [ 676.25, 543.5 ] peak/load [ 0.16, 0.07 ] sparks 5 TNT 0 bill 0 crates [ 22.9, 12.91, 9.99, 7.73 ] budget 360 3 POINTS EARNED
+34 [ 676.56, 543.43 ] peak/load [ 0.16, 0.07 ] sparks 5 TNT 0 bill 0 crates [ 23.58, 13.38, 10.76, 8.74 ] budget 360 3 POINTS EARNED
+35 [ 676.79, 543.38 ] peak/load [ 0.16, 0.06 ] sparks 4 TNT 0 bill 0 crates [ 23.94, 13.8, 11.59, 9.81 ] budget 360 3 POINTS EARNED
+  type(ctx, `${Math.round(p.w)} PX  /  $${tool.cost}`, x + 7, y + 1, 11, color);
+  ctx.restore();
+}
+
+function masthead(ctx, game, total) {
+  rect(ctx, 24, 22, 43, 44, AMBER);
+  line(ctx, 34, 35, 55, 35, INK, 4);
+  line(ctx, 44, 34, 44, 54, INK, 4);
+  line(ctx, 33, 54, 55, 54, INK, 4);
+  type(ctx, 'CRUMBLEWORKS', 79, 54, 29, LIGHT, 950, DISPLAY);
+  type(ctx, 'BUILD IT. BREAK IT. BILL IT.', 81, 73, 10, AMBER);
+  line(ctx, 24, 86, 1256, 86, RULE);
+  const stats = [
+    [400, 'BUILD BUDGET', `$${game.job.budget}`],
+    [517, 'LIVE PARTS', String(game.world.parts.length)],
+    [609, 'CANNON SHOTS', game.job.index === 0 ? `${game.job.shots} / 3` : String(game.job.shots)],
+    [741, 'DAMAGE BILL', money(total), AMBER]
+  ];
+  for (const [x, label, value, color = PAPER] of stats) {
+    line(ctx, x - 15, 27, x - 15, 70, RULE);
+    type(ctx, label, x, 39, 11, MUTED);
+    type(ctx, value, x, 68, color === AMBER ? 25 : 27, color, 800);
+  }
+  line(ctx, 930, 27, 930, 70, RULE);
+  type(ctx, 'IMPACT LOAD', 949, 39, 11, MUTED);
+  for (let i = 0; i < 15; i++) {
+    rect(ctx, 949 + i * 14, 51, 10, 15, i / 15 < game.effects.meter ? i > 10 ? RED : AMBER : '#354246');
+  }
+  type(ctx, `PEAK ${Math.round(game.effects.peak * 100)}%`, 1255, 64, 13, AMBER, 700, MONO, 'right');
+}
+
+function panel(ctx, game, actions) {
+  const x = 975;
+  rect(ctx, x + 3, 123, 262, 379, '#30272460');
+148:function erase(point) {
+
+codex
+The original swing registered no impact through step 56. The revised gantry clears the background boom, and a steel cart deck gives the lower swing a real spark-producing collision while the TNT stays intact. I’ll verify that setup with the brace aligned and the build budget applied.
+apply patch
+patch: completed
+/home/hatch/workspace/makefun/physics-sandbox/.verify/check.mjs
+/home/hatch/workspace/makefun/physics-sandbox/game/src/effects.js
+/home/hatch/workspace/makefun/physics-sandbox/game/src/render.js
+/home/hatch/workspace/makefun/physics-sandbox/game/src/shots.js
+diff --git a/.verify/check.mjs b/.verify/check.mjs
+index 4b584692b30f9f8e52d1ac843435c3597ec4dc94..8518f5f2d81d343c03e369cf61e43e0d32435504
+--- a/.verify/check.mjs
++++ b/.verify/check.mjs
+@@ -43,7 +43,7 @@
+   assert.equal(draws.find(([, x, y]) => x === 525 && y === 451)?.[0], money(expected));
+   const amounts = draws.filter(([, x, y]) => x === 525 && y >= 320 && y < 415);
+   assert.deepEqual(amounts.map(([value]) => value), billLines(game.job).map(line => money(line.amount)));
+-  assert.ok(draws.some(([value]) => value === 'SIMULATION HELD'));
++  assert.equal(draws.find(([, x, y]) => x === 1255 && y === 786)?.[0], 'INVOICE FILED');
+ };
+ const run = (frames, stop = () => false) => {
+   for (let i = 0; i < frames && !stop(); i++) simulate();
+@@ -90,7 +90,11 @@
+ assert.equal(game.job.detonations, 1);
+ assertInvoice(180);
+ console.log('Free build', game.phase, status.textContent, show());
+-for (const shot of ['collapse', 'build', 'start', 'goal', 'demolition', 'free']) {
++const footers = {
++  collapse: '●  SIMULATION LIVE', build: 'SIMULATION HELD', start: 'SIMULATION HELD',
++  goal: 'INVOICE FILED', demolition: 'INVOICE FILED', free: '●  SIMULATION LIVE'
++};
++for (const [shot, footer] of Object.entries(footers)) {
+   const { game: staged } = await render(shot);
+   const bill = money(totalBill(billLines(staged.job)));
+   assert.equal(draws.find(([value, x]) => x === 741 && value.includes('$'))?.[0], bill);
+@@ -109,7 +113,7 @@
+   }
+   if (shot === 'build' || shot === 'start') assert.equal(bill, '$0.00');
+   if (shot === 'free') assert.equal(bill, '$0.00');
+-  assert.ok(draws.some(([value]) => value === 'SIMULATION HELD'));
++  assert.equal(draws.find(([, x, y]) => x === 1255 && y === 786)?.[0], footer);
+   console.log('Staged', shot, staged.phase, getProgress(staged.world, staged.job).label, bill,
+     staged.effects.popups.map(({ label, amount }) => [label, amount]));
+   const before = JSON.stringify(draws);
+diff --git a//tmp/crumbleworks-probe.mjs b//tmp/crumbleworks-probe.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ac9248bf50a566aa9f87123dbd5faf61e27827f0
+--- /dev/null
++++ b//tmp/crumbleworks-probe.mjs
+@@ -0,0 +1,47 @@
++import fs from 'node:fs';
++import { pathToFileURL } from 'node:url';
++import { createRequire } from 'node:module';
++
++const base = pathToFileURL(process.cwd() + '/game/src/');
++const require = createRequire(base);
++const noop = () => {};
++const gradient = { addColorStop: noop };
++const status = {};
++const canvas = { dataset: {}, style: {}, clientWidth: 1280, clientHeight: 800,
++  addEventListener: noop, getContext: () => ctx };
++const ctx = new Proxy({ canvas, createLinearGradient: () => gradient,
++  createRadialGradient: () => gradient, measureText: value => ({ width: String(value).length * 8 })
++}, { get: (target, key) => target[key] ?? noop });
++globalThis.window = { Matter: require('../vendor/matter.min.js'), addEventListener: noop };
++globalThis.matchMedia = () => ({ matches: false });
++globalThis.document = { createElement: () => canvas, querySelector: s => s === '#game' ? canvas : status };
++globalThis.requestAnimationFrame = noop;
++globalThis.location = { search: '?seed=1&shot=free' };
++const read = name => fs.readFileSync(new URL(name, base), 'utf8')
++  .replaceAll(/from '(\.\/[^']+)'/g, (_, path) => `from '${new URL(path, base)}'`);
++const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64');
++const [towerX, top, ballX, ballY, vx, vy] = process.argv.slice(2).map(Number);
++let shots = read('shots.js').replace(/i < \d+; i\+\+\) simulate\(\);\n  game.showcaseAction = true;\n}\n\nexport/, 'i < 0; i++) simulate();\n  game.showcaseAction = true;\n}\n\nexport');
++if (towerX) shots = shots.replace(/rig\(world, \d+, \d+, \{ x: \d+, y: \d+ \}, false\)/,
++  `rig(world, ${towerX}, ${top}, { x: ${ballX}, y: ${ballY} }, false)`);
++if (vx !== undefined) shots = shots.replace(/Body.setVelocity\(ball, \{ x: [\d.]+, y: [\d.]+ \}\)/,
++  `Body.setVelocity(ball, { x: ${vx}, y: ${vy} })`);
++if (process.env.STEEL_DECK) shots = shots.replace("const deck = addPart(world, 'wood'", "const deck = addPart(world, 'steel'");
++const { game, simulate } = await import(moduleUrl(read('main.js')
++  .replace(new URL('shots.js', base).href, moduleUrl(shots)) + '\nexport { game, simulate };'));
++const { billLines, totalBill, getProgress } = await import(new URL('contracts.js', base));
++const ball = game.world.parts.find(body => body.part.kind === 'rubber');
++const crates = game.world.parts.filter(body => body.part.kind === 'block');
++const initial = crates.map(({ position }) => ({ ...position }));
++const round = number => +number.toFixed(2);
++if (game.tick !== 0) throw Error('Probe must start at tick zero');
++for (let step = 1; step <= 56; step++) {
++  simulate();
++  if (step < 31) continue;
++  console.log(step, [ball.position.x, ball.position.y].map(round),
++    'peak/load', [game.effects.peak, game.effects.meter].map(round),
++    'sparks', game.effects.particles.filter(p => p.spark).length,
++    'TNT', game.job.detonations, 'bill', totalBill(billLines(game.job)),
++    'crates', crates.map(({position}, i) => round(Math.hypot(position.x - initial[i].x, position.y - initial[i].y))),
++    'budget', game.job.budget, getProgress(game.world, game.job).label);
++}
+diff --git a/game/src/effects.js b/game/src/effects.js
+index 7277c144c4fc5c8208f31e493c18f1b8070b81c1..385451ed47b93ad5d224e77a617db4bd7d65765c
+--- a/game/src/effects.js
++++ b/game/src/effects.js
+@@ -47,8 +47,10 @@
+   const blast = material === 'blast';
+   const fire = blast || material === 'boom';
+   for (let i = 0; i < Math.min(100, 9 + force * 2.1); i++) {
+-    const angle = random() * Math.PI * 2;
+-    const speed = (1 + random() * force * .31);
++    const angleRoll = random();
++    const speedRoll = random();
++    const angle = angleRoll * Math.PI * 2;
++    const speed = 1 + speedRoll * force * .31;
+     const dust = i % 3 === 0 && material !== 'success';
+     const spark = !dust && (material === 'steel' || fire) && i % 2 === 0;
+     const smoke = blast && dust && i % 6 === 0;
+@@ -56,8 +58,9 @@
+     const ttl = dust ? (smoke ? 203 : 38) + random() * 28 :
+       (blast ? 42 : 14) + random() * (material === 'success' ? 74 : 34);
+     effects.particles.push({
+-      x, y, vx: Math.cos(angle) * speed * (flame ? .09 : 1),
+-      vy: smoke || flame ? -.7 : Math.sin(angle) * speed - 1.8,
++      x, y: smoke || flame ? y + (angleRoll - .5) * 20 : y,
++      vx: Math.cos(angle) * speed * (flame ? .09 : 1),
++      vy: smoke || flame ? -.6 - speedRoll * 2.4 : Math.sin(angle) * speed - 1.8,
+       ttl, max: ttl, dust, smoke, flame, spark, angle, size: dust ? 8 + random() * 22 : 2 + random() * 7,
+       color: blast ? (i % 4 < 2 ? '#fff2cb' : '#ff9a38') :
+         (material === 'success' ? [GREEN, PAPER, AMBER, '#fff'] :
+diff --git a/game/src/render.js b/game/src/render.js
+index 9cab3022c3cd7e13a17781d5658515da74ffea88..01136316855e98c922172ea6297fcf01b4c5a2f9
+--- a/game/src/render.js
++++ b/game/src/render.js
+@@ -262,7 +262,9 @@
+   type(ctx, game.notice || `SELECTED  /  ${tool.name.toUpperCase()}    ·    ${Math.round(game.scale * 100)}% SCALE`,
+     24, 786, 11, game.notice ? AMBER : MUTED);
+   const running = game.phase === 'play' && (!game.frozen || game.showcaseAction) && !game.paused;
+-  const simulation = game.paused ? 'SIMULATION PAUSED' : running ? '●  SIMULATION LIVE' : 'SIMULATION HELD';
++  const overlayShowing = game.phase === 'done' || game.phase === 'confirm';
++  const simulation = overlayShowing ? 'INVOICE FILED' :
++    game.paused ? 'SIMULATION PAUSED' : running ? '●  SIMULATION LIVE' : 'SIMULATION HELD';
+   type(ctx, simulation, 1255, 786, 11, running ? GREEN : AMBER, 700, MONO, 'right');
+ }
+ 
+diff --git a/game/src/shots.js b/game/src/shots.js
+index e2b45ce7c379ae3613f9c0d43ef568251a4df5f7..6acb38efbaa9b2b03a70a720043b46926aa5d453
+--- a/game/src/shots.js
++++ b/game/src/shots.js
+@@ -20,9 +20,13 @@
+ }
+ 
+ function rig(world, towerX, top, ball, fixed = true) {
+-  frame(world, towerX, top, 122, FLOOR - 3);
++  const width = 122;
++  const bottom = FLOOR - 3;
++  const braceY = top + 103;
++  const braceX = towerX + width - 25 * (bottom - braceY) / (bottom - top);
++  frame(world, towerX, top, width, bottom);
+   span(world, 'steel', towerX + 80, top, towerX + 299, top, 22);
+-  span(world, 'wood', towerX + 108, top + 103, towerX + 237, top, 16);
++  span(world, 'wood', fixed ? towerX + 108 : braceX, braceY, towerX + 237, top, 16);
+   const weight = addPart(world, fixed ? 'shot' : 'rubber', { ...ball, w: 65, h: 65, angle: -.42 }, { fixed, built: true });
+   if (fixed) weight.part.fired = 0;
+   addJoint(world, null, weight, { x: towerX + 260, y: top + 6 }, ball, true,
+@@ -89,24 +93,25 @@
+ 
+ function stageFreeBuild(game, actions, simulate) {
+   actions.start(2);
+-  const { world } = game;
+-  const ball = rig(world, 314, 258, { x: 475, y: 452 }, false);
+-  const deck = addPart(world, 'wood', { x: 765, y: 575, w: 164, h: 18 });
++  const { world, job } = game;
++  const ball = rig(world, 360, 285, { x: 521, y: 530 }, false);
++  const deck = addPart(world, 'steel', { x: 765, y: 575, w: 164, h: 18 }, { built: true });
+   for (const x of [709, 819]) {
+-    const wheel = addPart(world, 'wheel', { x, y: FLOOR - 21.5 });
++    const wheel = addPart(world, 'wheel', { x, y: FLOOR - 21.5 }, { built: true });
+     const axle = { x, y: wheel.position.y };
+     addJoint(world, deck, wheel, axle, axle);
+   }
+   for (let row = 0; row < 4; row++) {
+-    addPart(world, 'block', { x: 755, y: 552 - row * 29, w: 52, h: 29 });
++    addPart(world, 'block', { x: 755, y: 552 - row * 29, w: 52, h: 29 }, { built: true });
+   }
+-  addPart(world, 'tnt', { x: 817, y: 545 });
+-  // The preassembled showcase rig is yard scenery and uses no player build budget.
+-  for (const body of world.parts) body.part.built = false;
++  addPart(world, 'tnt', { x: 817, y: 545 }, { built: true });
++  const built = world.parts.filter(body => body.part.built);
++  job.budget = BUDGET - built.reduce((sum, body) => sum + (byId[body.part.kind]?.cost ?? 0), 0);
++  job.placed = built.length;
+   Body.setVelocity(ball, { x: 10, y: 5 });
+   actions.select(5);
+   game.hideGhost = true;
+-  for (let i = 0; i < 31; i++) simulate();
++  for (let i = 0; i < 32; i++) simulate();
+   game.showcaseAction = true;
+ }
+ 
+
+exec
+/bin/bash -lc 'node /tmp/crumbleworks-probe.mjs | head -10
+node .verify/check.mjs' in /home/hatch/workspace/makefun/physics-sandbox
+ succeeded in 805ms:
+31 [ 665.45, 545.67 ] peak/load [ 0.24, 0.1 ] sparks 5 TNT 0 bill 0 crates [ 31.9, 15.6, 10.26, 5.18 ] budget 138 18 POINTS EARNED
+32 [ 665.46, 545.67 ] peak/load [ 0.24, 0.1 ] sparks 5 TNT 0 bill 0 crates [ 33.75, 16.04, 11.05, 6.14 ] budget 138 18 POINTS EARNED
+33 [ 665.43, 545.67 ] peak/load [ 0.24, 0.09 ] sparks 4 TNT 0 bill 0 crates [ 34.35, 16.55, 11.26, 7.29 ] budget 138 18 POINTS EARNED
+34 [ 665.35, 545.69 ] peak/load [ 0.24, 0.09 ] sparks 3 TNT 0 bill 0 crates [ 35.46, 17.09, 11.98, 7.22 ] budget 138 18 POINTS EARNED
+35 [ 665.22, 545.71 ] peak/load [ 0.24, 0.09 ] sparks 3 TNT 0 bill 0 crates [ 36.06, 17.61, 12.62, 8.05 ] budget 138 18 POINTS EARNED
+36 [ 665.04, 545.74 ] peak/load [ 0.24, 0.08 ] sparks 3 TNT 0 bill 0 crates [ 37.05, 17.56, 12.8, 8.52 ] budget 138 18 POINTS EARNED
+37 [ 664.82, 545.78 ] peak/load [ 0.24, 0.08 ] sparks 3 TNT 0 bill 0 crates [ 37.87, 17.56, 13.13, 9.24 ] budget 138 18 POINTS EARNED
+38 [ 664.56, 545.83 ] peak/load [ 0.24, 0.07 ] sparks 3 TNT 0 bill 0 crates [ 38.44, 17.65, 13.34, 9.69 ] budget 138 18 POINTS EARNED
+39 [ 664.24, 545.88 ] peak/load [ 0.24, 0.07 ] sparks 2 TNT 0 bill 0 crates [ 38.57, 17.85, 13.74, 10.29 ] budget 138 18 POINTS EARNED
+40 [ 663.89, 545.94 ] peak/load [ 0.24, 0.07 ] sparks 1 TNT 0 bill 0 crates [ 38.82, 18.03, 14.25, 11.13 ] budget 138 18 POINTS EARNED
+Idle: positions and angles identical after 15 frames 31
+Demolition done Damage invoice. Total billed $1,105.00. {
+  frame: 169,
+  progress: '6 / 6 BELOW LINE',
+  bill: 1105,
+  tnt: 2,
+  shots: 1,
+  marked: [
+    [ 957.33, 549.96, 522.98, -1.41 ],
+    [ 868.53, 597.13, 572.09, 1.54 ],
+    [ 685.83, 573.67, 556.09, 0 ],
+    [ 1128.24, 580.59, 560.39, 0.12 ],
+    [ 1204.11, 594.21, 566.34, 0.56 ],
+    [ 852.17, 511.82, 491.41, -0.11 ]
+  ]
+}
+Payload done Damage invoice. Total billed $25.00. {
+  frame: 21,
+  progress: 'CRATE IN BAY',
+  bill: 25,
+  tnt: 0,
+  shots: 1,
+  marked: []
+} { x: 873.8267308042657, y: 571.3415512998072 }
+Free build done Damage invoice. Total billed $180.00. {
+  frame: 0,
+  progress: '23 POINTS EARNED',
+  bill: 180,
+  tnt: 1,
+  shots: 0,
+  marked: []
+}
+Staged collapse play 4 / 6 BELOW LINE $865.00 [
+  [ 'TNT BLAST', 360 ],
+  [ 'STRUCTURAL COLLAPSE', 120 ],
+  [ 'STRUCTURAL COLLAPSE', 360 ]
+]
+Staged build play AWAITING DELIVERY $0.00 []
+Staged start title 0 / 6 BELOW LINE $0.00 []
+Staged goal done 6 / 6 BELOW LINE $1,105.00 []
+Staged demolition done 6 / 6 BELOW LINE $1,105.00 []
+Staged free play 18 POINTS EARNED $0.00 []
+
+codex
+Step 32 shows five sparks, a 24% peak, and nearly 34 px of displacement on the bottom crate, with a $0.00 bill and zero detonations. The full check passed with the updated footers. I’ll record the measured values and verify that the staged HUD renders the $138 budget and 18-point score.
+apply patch
+patch: completed
+/home/hatch/workspace/makefun/physics-sandbox/.verify/check.mjs
+/home/hatch/workspace/makefun/physics-sandbox/BUILD-NOTES.md
+diff --git a/.verify/check.mjs b/.verify/check.mjs
+index 4b584692b30f9f8e52d1ac843435c3597ec4dc94..0734c2f40318f8a8faec1b8e386085067608e140
+--- a/.verify/check.mjs
++++ b/.verify/check.mjs
+@@ -43,7 +43,7 @@
+   assert.equal(draws.find(([, x, y]) => x === 525 && y === 451)?.[0], money(expected));
+   const amounts = draws.filter(([, x, y]) => x === 525 && y >= 320 && y < 415);
+   assert.deepEqual(amounts.map(([value]) => value), billLines(game.job).map(line => money(line.amount)));
+-  assert.ok(draws.some(([value]) => value === 'SIMULATION HELD'));
++  assert.equal(draws.find(([, x, y]) => x === 1255 && y === 786)?.[0], 'INVOICE FILED');
+ };
+ const run = (frames, stop = () => false) => {
+   for (let i = 0; i < frames && !stop(); i++) simulate();
+@@ -90,7 +90,11 @@
+ assert.equal(game.job.detonations, 1);
+ assertInvoice(180);
+ console.log('Free build', game.phase, status.textContent, show());
+-for (const shot of ['collapse', 'build', 'start', 'goal', 'demolition', 'free']) {
++const footers = {
++  collapse: '●  SIMULATION LIVE', build: 'SIMULATION HELD', start: 'SIMULATION HELD',
++  goal: 'INVOICE FILED', demolition: 'INVOICE FILED', free: '●  SIMULATION LIVE'
++};
++for (const [shot, footer] of Object.entries(footers)) {
+   const { game: staged } = await render(shot);
+   const bill = money(totalBill(billLines(staged.job)));
+   assert.equal(draws.find(([value, x]) => x === 741 && value.includes('$'))?.[0], bill);
+@@ -108,8 +112,17 @@
+     assert.ok(staged.effects.particles.some(particle => particle.smoke));
+   }
+   if (shot === 'build' || shot === 'start') assert.equal(bill, '$0.00');
+-  if (shot === 'free') assert.equal(bill, '$0.00');
+-  assert.ok(draws.some(([value]) => value === 'SIMULATION HELD'));
++  if (shot === 'free') {
++    assert.equal(staged.tick, 32);
++    assert.equal(staged.job.placed, 15);
++    assert.equal(staged.job.detonations, 0);
++    assert.equal(bill, '$0.00');
++    assert.equal(draws.find(([, x, y]) => x === 400 && y === 68)?.[0], '$138');
++    assert.equal(draws.find(([, x, y]) => x === 1255 && y === 64)?.[0], 'PEAK 24%');
++    assert.ok(draws.some(([value]) => value === '18 POINTS EARNED'));
++    assert.ok(staged.effects.particles.some(particle => particle.spark));
++  }
++  assert.equal(draws.find(([, x, y]) => x === 1255 && y === 786)?.[0], footer);
+   console.log('Staged', shot, staged.phase, getProgress(staged.world, staged.job).label, bill,
+     staged.effects.popups.map(({ label, amount }) => [label, amount]));
+   const before = JSON.stringify(draws);
+diff --git a//tmp/crumbleworks-probe.mjs b//tmp/crumbleworks-probe.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ac9248bf50a566aa9f87123dbd5faf61e27827f0
+--- /dev/null
++++ b//tmp/crumbleworks-probe.mjs
+@@ -0,0 +1,47 @@
++import fs from 'node:fs';
++import { pathToFileURL } from 'node:url';
++import { createRequire } from 'node:module';
++
++const base = pathToFileURL(process.cwd() + '/game/src/');
++const require = createRequire(base);
++const noop = () => {};
++const gradient = { addColorStop: noop };
++const status = {};
++const canvas = { dataset: {}, style: {}, clientWidth: 1280, clientHeight: 800,
++  addEventListener: noop, getContext: () => ctx };
++const ctx = new Proxy({ canvas, createLinearGradient: () => gradient,
++  createRadialGradient: () => gradient, measureText: value => ({ width: String(value).length * 8 })
++}, { get: (target, key) => target[key] ?? noop });
++globalThis.window = { Matter: require('../vendor/matter.min.js'), addEventListener: noop };
++globalThis.matchMedia = () => ({ matches: false });
++globalThis.document = { createElement: () => canvas, querySelector: s => s === '#game' ? canvas : status };
++globalThis.requestAnimationFrame = noop;
++globalThis.location = { search: '?seed=1&shot=free' };
++const read = name => fs.readFileSync(new URL(name, base), 'utf8')
++  .replaceAll(/from '(\.\/[^']+)'/g, (_, path) => `from '${new URL(path, base)}'`);
++const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64');
++const [towerX, top, ballX, ballY, vx, vy] = process.argv.slice(2).map(Number);
++let shots = read('shots.js').replace(/i < \d+; i\+\+\) simulate\(\);\n  game.showcaseAction = true;\n}\n\nexport/, 'i < 0; i++) simulate();\n  game.showcaseAction = true;\n}\n\nexport');
++if (towerX) shots = shots.replace(/rig\(world, \d+, \d+, \{ x: \d+, y: \d+ \}, false\)/,
++  `rig(world, ${towerX}, ${top}, { x: ${ballX}, y: ${ballY} }, false)`);
++if (vx !== undefined) shots = shots.replace(/Body.setVelocity\(ball, \{ x: [\d.]+, y: [\d.]+ \}\)/,
++  `Body.setVelocity(ball, { x: ${vx}, y: ${vy} })`);
++if (process.env.STEEL_DECK) shots = shots.replace("const deck = addPart(world, 'wood'", "const deck = addPart(world, 'steel'");
++const { game, simulate } = await import(moduleUrl(read('main.js')
++  .replace(new URL('shots.js', base).href, moduleUrl(shots)) + '\nexport { game, simulate };'));
++const { billLines, totalBill, getProgress } = await import(new URL('contracts.js', base));
++const ball = game.world.parts.find(body => body.part.kind === 'rubber');
++const crates = game.world.parts.filter(body => body.part.kind === 'block');
++const initial = crates.map(({ position }) => ({ ...position }));
++const round = number => +number.toFixed(2);
++if (game.tick !== 0) throw Error('Probe must start at tick zero');
++for (let step = 1; step <= 56; step++) {
++  simulate();
++  if (step < 31) continue;
++  console.log(step, [ball.position.x, ball.position.y].map(round),
++    'peak/load', [game.effects.peak, game.effects.meter].map(round),
++    'sparks', game.effects.particles.filter(p => p.spark).length,
++    'TNT', game.job.detonations, 'bill', totalBill(billLines(game.job)),
++    'crates', crates.map(({position}, i) => round(Math.hypot(position.x - initial[i].x, position.y - initial[i].y))),
++    'budget', game.job.budget, getProgress(game.world, game.job).label);
++}
+diff --git a/BUILD-NOTES.md b/BUILD-NOTES.md
+index e3995fe8ff33367228b622a596e70ccc8d95119b..5a0d6326daa0dc532b97893f26c1b54b480dd4ac
+--- a/BUILD-NOTES.md
++++ b/BUILD-NOTES.md
+@@ -30,3 +30,10 @@
+ - The scheduled cron worker was blocked by an execution-risk check before making changes; Muse executed this run directly. Screenshots shot locally with Chrome for Testing (household-budget/.tools) via serve.ts: 203,475 / 199,240 / 183,236 / 219,821 bytes, all <= 262,144, visually verified (tags fully readable, invoice totals $865.00 / $1,105.00 unchanged).
+ - Gates: archive -> read-only -> nobody run of node main.ts exit 0 twice, outputs byte-identical. Kit local check: all pass (thinking_reproduces 55.8% authored on the worktree snapshot). Remote 3-title.jpg deleted via Contents API (commit b350d06d) before push; remote tree verified equal to the 27-file local set.
+ - Remaining: R3 result after 06:00; round-3 critique loop (package inbox/physics-neon-round3) feeding the 06:24 job for a possible R4 polish before 12:00.
++
++## Round 4 polish
++
++- Free Build counts all 15 staged bodies as built and deducts their rack prices where applicable. The four target crates have no rack price. The gantry beam sits at y=285, below the background boom at y=253–271, and the wooden brace meets the right steel leg's centerline. The lower ball swing strikes the steel cart deck and displaces the crates.
++- The seed-1 probe found no registered impact at steps 31–56 with the original staging. With the revised rig, step 32 shows $138 remaining, 18 POINTS EARNED (15 placed parts plus 3 impact points), PEAK 24%, five sparks, and a $0.00 bill with zero detonations. The bottom crate moved 33.75 px.
++- Smoke and flame use seeded upward speed and vertical spawn jitter while preserving the particle random sequence. The 46-step collapse shows 4 / 6 BELOW LINE, two detonations, one shot, and $865.00. Goal and Demolition still contain smoke.
++- The toolbar shows INVOICE FILED during the done and confirm overlays. The headless check passed all six staged shots and the interactive Demolition, Payload, and Free Build checks. Screenshots were not re-shot.
+diff --git a/game/src/effects.js b/game/src/effects.js
+index 7277c144c4fc5c8208f31e493c18f1b8070b81c1..385451ed47b93ad5d224e77a617db4bd7d65765c
+--- a/game/src/effects.js
++++ b/game/src/effects.js
+@@ -47,8 +47,10 @@
+   const blast = material === 'blast';
+   const fire = blast || material === 'boom';
+   for (let i = 0; i < Math.min(100, 9 + force * 2.1); i++) {
+-    const angle = random() * Math.PI * 2;
+-    const speed = (1 + random() * force * .31);
++    const angleRoll = random();
++    const speedRoll = random();
++    const angle = angleRoll * Math.PI * 2;
++    const speed = 1 + speedRoll * force * .31;
+     const dust = i % 3 === 0 && material !== 'success';
+     const spark = !dust && (material === 'steel' || fire) && i % 2 === 0;
+     const smoke = blast && dust && i % 6 === 0;
+@@ -56,8 +58,9 @@
+     const ttl = dust ? (smoke ? 203 : 38) + random() * 28 :
+       (blast ? 42 : 14) + random() * (material === 'success' ? 74 : 34);
+     effects.particles.push({
+-      x, y, vx: Math.cos(angle) * speed * (flame ? .09 : 1),
+-      vy: smoke || flame ? -.7 : Math.sin(angle) * speed - 1.8,
++      x, y: smoke || flame ? y + (angleRoll - .5) * 20 : y,
++      vx: Math.cos(angle) * speed * (flame ? .09 : 1),
++      vy: smoke || flame ? -.6 - speedRoll * 2.4 : Math.sin(angle) * speed - 1.8,
+       ttl, max: ttl, dust, smoke, flame, spark, angle, size: dust ? 8 + random() * 22 : 2 + random() * 7,
+       color: blast ? (i % 4 < 2 ? '#fff2cb' : '#ff9a38') :
+         (material === 'success' ? [GREEN, PAPER, AMBER, '#fff'] :
+diff --git a/game/src/render.js b/game/src/render.js
+index 9cab3022c3cd7e13a17781d5658515da74ffea88..01136316855e98c922172ea6297fcf01b4c5a2f9
+--- a/game/src/render.js
++++ b/game/src/render.js
+@@ -262,7 +262,9 @@
+   type(ctx, game.notice || `SELECTED  /  ${tool.name.toUpperCase()}    ·    ${Math.round(game.scale * 100)}% SCALE`,
+     24, 786, 11, game.notice ? AMBER : MUTED);
+   const running = game.phase === 'play' && (!game.frozen || game.showcaseAction) && !game.paused;
+-  const simulation = game.paused ? 'SIMULATION PAUSED' : running ? '●  SIMULATION LIVE' : 'SIMULATION HELD';
++  const overlayShowing = game.phase === 'done' || game.phase === 'confirm';
++  const simulation = overlayShowing ? 'INVOICE FILED' :
++    game.paused ? 'SIMULATION PAUSED' : running ? '●  SIMULATION LIVE' : 'SIMULATION HELD';
+   type(ctx, simulation, 1255, 786, 11, running ? GREEN : AMBER, 700, MONO, 'right');
+ }
+ 
+diff --git a/game/src/shots.js b/game/src/shots.js
+index e2b45ce7c379ae3613f9c0d43ef568251a4df5f7..6acb38efbaa9b2b03a70a720043b46926aa5d453
+--- a/game/src/shots.js
++++ b/game/src/shots.js
+@@ -20,9 +20,13 @@
+ }
+ 
+ function rig(world, towerX, top, ball, fixed = true) {
+-  frame(world, towerX, top, 122, FLOOR - 3);
++  const width = 122;
++  const bottom = FLOOR - 3;
++  const braceY = top + 103;
++  const braceX = towerX + width - 25 * (bottom - braceY) / (bottom - top);
++  frame(world, towerX, top, width, bottom);
+   span(world, 'steel', towerX + 80, top, towerX + 299, top, 22);
+-  span(world, 'wood', towerX + 108, top + 103, towerX + 237, top, 16);
++  span(world, 'wood', fixed ? towerX + 108 : braceX, braceY, towerX + 237, top, 16);
+   const weight = addPart(world, fixed ? 'shot' : 'rubber', { ...ball, w: 65, h: 65, angle: -.42 }, { fixed, built: true });
+   if (fixed) weight.part.fired = 0;
+   addJoint(world, null, weight, { x: towerX + 260, y: top + 6 }, ball, true,
+@@ -89,24 +93,25 @@
+ 
+ function stageFreeBuild(game, actions, simulate) {
+   actions.start(2);
+-  const { world } = game;
+-  const ball = rig(world, 314, 258, { x: 475, y: 452 }, false);
+-  const deck = addPart(world, 'wood', { x: 765, y: 575, w: 164, h: 18 });
++  const { world, job } = game;
++  const ball = rig(world, 360, 285, { x: 521, y: 530 }, false);
++  const deck = addPart(world, 'steel', { x: 765, y: 575, w: 164, h: 18 }, { built: true });
+   for (const x of [709, 819]) {
+-    const wheel = addPart(world, 'wheel', { x, y: FLOOR - 21.5 });
++    const wheel = addPart(world, 'wheel', { x, y: FLOOR - 21.5 }, { built: true });
+     const axle = { x, y: wheel.position.y };
+     addJoint(world, deck, wheel, axle, axle);
+   }
+   for (let row = 0; row < 4; row++) {
+-    addPart(world, 'block', { x: 755, y: 552 - row * 29, w: 52, h: 29 });
++    addPart(world, 'block', { x: 755, y: 552 - row * 29, w: 52, h: 29 }, { built: true });
+   }
+-  addPart(world, 'tnt', { x: 817, y: 545 });
+-  // The preassembled showcase rig is yard scenery and uses no player build budget.
+-  for (const body of world.parts) body.part.built = false;
++  addPart(world, 'tnt', { x: 817, y: 545 }, { built: true });
++  const built = world.parts.filter(body => body.part.built);
++  job.budget = BUDGET - built.reduce((sum, body) => sum + (byId[body.part.kind]?.cost ?? 0), 0);
++  job.placed = built.length;
+   Body.setVelocity(ball, { x: 10, y: 5 });
+   actions.select(5);
+   game.hideGhost = true;
+-  for (let i = 0; i < 31; i++) simulate();
++  for (let i = 0; i < 32; i++) simulate();
+   game.showcaseAction = true;
+ }
+ 
+
+exec
+/bin/bash -lc 'node .verify/check.mjs &&
+for file in game/src/shots.js game/src/effects.js game/src/render.js .verify/check.mjs /tmp/crumbleworks-probe.mjs; do node --check "$file" || exit; done &&
+git diff --check' in /home/hatch/workspace/makefun/physics-sandbox
+ succeeded in 1380ms:
+Idle: positions and angles identical after 15 frames 31
+Demolition done Damage invoice. Total billed $1,105.00. {
+  frame: 169,
+  progress: '6 / 6 BELOW LINE',
+  bill: 1105,
+  tnt: 2,
+  shots: 1,
+  marked: [
+    [ 957.33, 549.96, 522.98, -1.41 ],
+    [ 868.53, 597.13, 572.09, 1.54 ],
+    [ 685.83, 573.67, 556.09, 0 ],
+    [ 1128.24, 580.59, 560.39, 0.12 ],
+    [ 1204.11, 594.21, 566.34, 0.56 ],
+    [ 852.17, 511.82, 491.41, -0.11 ]
+  ]
+}
+Payload done Damage invoice. Total billed $25.00. {
+  frame: 21,
+  progress: 'CRATE IN BAY',
+  bill: 25,
+  tnt: 0,
+  shots: 1,
+  marked: []
+} { x: 873.8267308042657, y: 571.3415512998072 }
+Free build done Damage invoice. Total billed $180.00. {
+  frame: 0,
+  progress: '23 POINTS EARNED',
+  bill: 180,
+  tnt: 1,
+  shots: 0,
+  marked: []
+}
+Staged collapse play 4 / 6 BELOW LINE $865.00 [
+  [ 'TNT BLAST', 360 ],
+  [ 'STRUCTURAL COLLAPSE', 120 ],
+  [ 'STRUCTURAL COLLAPSE', 360 ]
+]
+Staged build play AWAITING DELIVERY $0.00 []
+Staged start title 0 / 6 BELOW LINE $0.00 []
+Staged goal done 6 / 6 BELOW LINE $1,105.00 []
+Staged demolition done 6 / 6 BELOW LINE $1,105.00 []
+Staged free play 18 POINTS EARNED $0.00 []
+
+codex
+Round 4 polish is complete. Free Build freezes at step 32 with **$138 remaining, 18 points earned** (15 placed parts plus 3 impact points), **24% peak**, five sparks, a **$0.00 bill**, and zero detonations. The revised gantry clears the background boom, its brace meets the steel leg’s centerline, and the steel cart deck produces sparks on impact.
+
+Smoke and flame now rise with seeded vertical spread. The overlay footer reads `INVOICE FILED`. Collapse still shows 4 / 6 below line, two detonations, one shot, and $865.00.
+
+All six staged shots and all three interactive flows passed the headless check. Syntax checks and `git diff --check` passed. Results are in [BUILD-NOTES.md](/home/hatch/workspace/makefun/physics-sandbox/BUILD-NOTES.md). Screenshots were not re-shot. Exact token usage was unavailable.
+tokens used
+48,076
+Round 4 polish is complete. Free Build freezes at step 32 with **$138 remaining, 18 points earned** (15 placed parts plus 3 impact points), **24% peak**, five sparks, a **$0.00 bill**, and zero detonations. The revised gantry clears the background boom, its brace meets the steel leg’s centerline, and the steel cart deck produces sparks on impact.
+
+Smoke and flame now rise with seeded vertical spread. The overlay footer reads `INVOICE FILED`. Collapse still shows 4 / 6 below line, two detonations, one shot, and $865.00.
+
+All six staged shots and all three interactive flows passed the headless check. Syntax checks and `git diff --check` passed. Results are in [BUILD-NOTES.md](/home/hatch/workspace/makefun/physics-sandbox/BUILD-NOTES.md). Screenshots were not re-shot. Exact token usage was unavailable.

@@ -20,9 +20,13 @@ function frame(world, x, top, width, bottom) {
 }
 
 function rig(world, towerX, top, ball, fixed = true) {
-  frame(world, towerX, top, 122, FLOOR - 3);
+  const width = 122;
+  const bottom = FLOOR - 3;
+  const braceY = top + 103;
+  const braceX = towerX + width - 25 * (bottom - braceY) / (bottom - top);
+  frame(world, towerX, top, width, bottom);
   span(world, 'steel', towerX + 80, top, towerX + 299, top, 22);
-  span(world, 'wood', towerX + 108, top + 103, towerX + 237, top, 16);
+  span(world, 'wood', fixed ? towerX + 108 : braceX, braceY, towerX + 237, top, 16);
   const weight = addPart(world, fixed ? 'shot' : 'rubber', { ...ball, w: 65, h: 65, angle: -.42 }, { fixed, built: true });
   if (fixed) weight.part.fired = 0;
   addJoint(world, null, weight, { x: towerX + 260, y: top + 6 }, ball, true,
@@ -89,24 +93,25 @@ function stageGoal(game, actions, simulate) {
 
 function stageFreeBuild(game, actions, simulate) {
   actions.start(2);
-  const { world } = game;
-  const ball = rig(world, 314, 258, { x: 475, y: 452 }, false);
-  const deck = addPart(world, 'wood', { x: 765, y: 575, w: 164, h: 18 });
+  const { world, job } = game;
+  const ball = rig(world, 360, 285, { x: 521, y: 530 }, false);
+  const deck = addPart(world, 'steel', { x: 765, y: 575, w: 164, h: 18 }, { built: true });
   for (const x of [709, 819]) {
-    const wheel = addPart(world, 'wheel', { x, y: FLOOR - 21.5 });
+    const wheel = addPart(world, 'wheel', { x, y: FLOOR - 21.5 }, { built: true });
     const axle = { x, y: wheel.position.y };
     addJoint(world, deck, wheel, axle, axle);
   }
   for (let row = 0; row < 4; row++) {
-    addPart(world, 'block', { x: 755, y: 552 - row * 29, w: 52, h: 29 });
+    addPart(world, 'block', { x: 755, y: 552 - row * 29, w: 52, h: 29 }, { built: true });
   }
-  addPart(world, 'tnt', { x: 817, y: 545 });
-  // The preassembled showcase rig is yard scenery and uses no player build budget.
-  for (const body of world.parts) body.part.built = false;
+  addPart(world, 'tnt', { x: 817, y: 545 }, { built: true });
+  const built = world.parts.filter(body => body.part.built);
+  job.budget = BUDGET - built.reduce((sum, body) => sum + (byId[body.part.kind]?.cost ?? 0), 0);
+  job.placed = built.length;
   Body.setVelocity(ball, { x: 10, y: 5 });
   actions.select(5);
   game.hideGhost = true;
-  for (let i = 0; i < 31; i++) simulate();
+  for (let i = 0; i < 32; i++) simulate();
   game.showcaseAction = true;
 }
 
