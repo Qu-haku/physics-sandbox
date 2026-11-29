@@ -1,22 +1,64 @@
 import { AMBER, FLOOR, GREEN, PAPER, RED } from './config.js';
+import { money } from './contracts.js';
 
 export function createEffects(random) {
-  return { particles: [], waves: [], meter: 0, peak: 0, shake: 0, flash: 0, random };
+  return { particles: [], waves: [], popups: [], meter: 0, peak: 0, shake: 0, flash: 0, random };
+}
+
+export function addPopup(effects, label, amount, x, y) {
+  const last = effects.popups.find(popup => popup.label === label && popup.age < 22);
+  if (last) {
+    last.amount += amount;
+    last.age = 0;
+    return;
+  }
+  effects.popups.push({ label, amount, x, y, age: 0 });
+  if (effects.popups.length > 4) effects.popups.shift();
+}
+
+export function drawPopups(ctx, effects) {
+  ctx.save();
+  ctx.font = '700 13px "DejaVu Sans Mono", monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  const positions = [];
+  for (const popup of effects.popups) {
+    const value = '+' + money(popup.amount);
+    const label = '  ' + popup.label;
+    const width = Math.ceil(ctx.measureText(value + label).width) + 20;
+    const x = Math.max(32, Math.min(953 - width, popup.x - width - 12));
+    let y = Math.max(220, Math.min(565, popup.y - 30 - popup.age * .58));
+    while (positions.some(position => Math.abs(position - y) < 29)) y -= 29;
+    positions.push(y);
+    ctx.globalAlpha = Math.min(1, (90 - popup.age) / 20);
+    ctx.fillStyle = '#1c262ad9';
+    ctx.fillRect(x, y, width, 24);
+    ctx.fillStyle = AMBER;
+    ctx.fillRect(x, y, 2, 24);
+    ctx.fillText(value, x + 10, y + 12);
+    ctx.fillStyle = PAPER;
+    ctx.fillText(label, x + 10 + ctx.measureText(value).width, y + 12);
+  }
+  ctx.restore();
 }
 
 export function burst(effects, x, y, force, material = 'wood') {
   const random = effects.random;
+  const blast = material === 'blast';
+  const fire = blast || material === 'boom';
   for (let i = 0; i < Math.min(100, 9 + force * 2.1); i++) {
     const angle = random() * Math.PI * 2;
     const speed = (1 + random() * force * .31);
     const dust = i % 3 === 0 && material !== 'success';
-    const spark = !dust && (material === 'steel' || material === 'boom') && i % 2 === 0;
-    const ttl = dust ? 38 + random() * 28 : 14 + random() * (material === 'success' ? 74 : 34);
+    const spark = !dust && (material === 'steel' || fire) && i % 2 === 0;
+    const smoke = blast && dust && i % 9 === 0;
+    const ttl = dust ? (smoke ? 203 : 38) + random() * 28 :
+      14 + random() * (material === 'success' ? 74 : 34);
     effects.particles.push({
-      x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 1.8,
-      ttl, max: ttl, dust, spark, angle, size: dust ? 8 + random() * 22 : 2 + random() * 7,
+      x, y, vx: Math.cos(angle) * speed, vy: smoke ? -.7 : Math.sin(angle) * speed - 1.8,
+      ttl, max: ttl, dust, smoke, spark, angle, size: dust ? 8 + random() * 22 : 2 + random() * 7,
       color: (material === 'success' ? [GREEN, PAPER, AMBER, '#fff'] :
-        material === 'boom' ? ['#fff6c1', AMBER, RED, '#79534a'] :
+        fire ? ['#fff6c1', AMBER, RED, '#79534a'] :
           ['#ffe3ab', '#c88650', '#613e2d', AMBER])[i % 4]
     });
   }
@@ -27,7 +69,10 @@ export function burst(effects, x, y, force, material = 'wood') {
     effects.shake = Math.max(effects.shake, Math.min(11, force / 4));
     effects.flash = Math.max(effects.flash, Math.min(.36, force / 160));
   }
-  if (effects.particles.length > 650) effects.particles.splice(0, effects.particles.length - 650);
+  if (effects.particles.length > 650) {
+    let discard = effects.particles.length - 650;
+    effects.particles = effects.particles.filter(particle => particle.smoke || discard-- <= 0).slice(-650);
+  }
 }
 
 export function advanceEffects(effects) {
@@ -35,7 +80,7 @@ export function advanceEffects(effects) {
     particle.x += particle.vx;
     particle.y += particle.vy;
     particle.vx *= particle.dust ? .91 : .988;
-    particle.vy += particle.dust ? -.025 : .19;
+    particle.vy += particle.smoke ? 0 : particle.dust ? -.025 : .19;
     if (!particle.dust && particle.y > FLOOR) {
       particle.y = FLOOR;
       particle.vy *= -.33;
@@ -46,6 +91,7 @@ export function advanceEffects(effects) {
   }
   effects.particles = effects.particles.filter(particle => particle.ttl > 0);
   effects.waves = effects.waves.filter(wave => ++wave.age < 25);
+  effects.popups = effects.popups.filter(popup => ++popup.age < 90);
   effects.meter *= .954;
   effects.shake *= .83;
   effects.flash *= .65;
@@ -66,8 +112,8 @@ export function drawEffects(ctx, effects) {
     if (particle.dust) {
       const r = size * (1.52 - fade * .65);
       const cloud = ctx.createRadialGradient(x, y, 0, x, y, r);
-      cloud.addColorStop(0, 'rgba(236,176,119,.65)');
-      cloud.addColorStop(.55, 'rgba(216,151,104,.29)');
+      cloud.addColorStop(0, particle.smoke ? 'rgba(130,95,75,.54)' : 'rgba(236,176,119,.65)');
+      cloud.addColorStop(.55, particle.smoke ? 'rgba(130,95,75,.22)' : 'rgba(216,151,104,.29)');
       cloud.addColorStop(1, 'rgba(216,151,104,0)');
       ctx.globalAlpha = fade;
       ctx.fillStyle = cloud;

@@ -1,6 +1,6 @@
 import { AMBER, CUT_LINE, FLOOR, GOAL, GREEN, HEIGHT, INK, PAPER, RED, TOOLS, WIDTH, YARD } from './config.js';
-import { CONTRACTS, getProgress } from './contracts.js';
-import { drawEffects } from './effects.js';
+import { billLines, CONTRACTS, getProgress, money, totalBill } from './contracts.js';
+import { drawEffects, drawPopups } from './effects.js';
 import { endsOf, jointPoints, placementFor } from './parts.js';
 import { drawPart } from './textures.js';
 
@@ -72,12 +72,6 @@ function drawYard(ctx, game) {
     for (let x = 64; x < 1256; x += 32) line(ctx, x, 100, x, FLOOR, '#fde4a729');
     for (let y = FLOOR; y > 120; y -= 32) line(ctx, 24, y, 1256, y, '#fde4a729');
   }
-  if (job.index === 0 && game.phase !== 'title') {
-    line(ctx, 428, CUT_LINE, 955, CUT_LINE, '#662e2c', 3, [11, 8]);
-    line(ctx, 428, CUT_LINE, 955, CUT_LINE, '#ff8b6c', 1.4, [11, 8]);
-    rect(ctx, 428, CUT_LINE - 24, 107, 22, '#512e2b');
-    type(ctx, '↓ CUT LINE', 437, CUT_LINE - 9, 12, '#ffc0a1');
-  }
   if (job.index === 1) {
     rect(ctx, GOAL.x, GOAL.y, GOAL.w, GOAL.h, '#20432477', GREEN);
     for (let x = GOAL.x + 4; x < GOAL.x + GOAL.w - 8; x += 13) {
@@ -124,6 +118,13 @@ function drawYard(ctx, game) {
   }
   drawEffects(ctx, effects);
   if (effects.flash > .02) rect(ctx, 24, 100, 1232, 553, `rgba(255,211,145,${effects.flash * .23})`);
+  drawPopups(ctx, effects);
+  if (job.index === 0 && game.phase !== 'title') {
+    line(ctx, 428, CUT_LINE, 955, CUT_LINE, '#662e2c', 3, [11, 8]);
+    line(ctx, 428, CUT_LINE, 955, CUT_LINE, '#ff8b6c', 1.4, [11, 8]);
+    rect(ctx, 428, CUT_LINE - 24, 107, 22, '#512e2b');
+    type(ctx, '↓ CUT LINE', 437, CUT_LINE - 9, 12, '#ffc0a1');
+  }
   ctx.restore();
   ctx.strokeStyle = '#cf9f6c';
   ctx.strokeRect(24.5, 100.5, 1231, 552);
@@ -170,7 +171,7 @@ function drawGhost(ctx, game, actions) {
   ctx.restore();
 }
 
-function masthead(ctx, game) {
+function masthead(ctx, game, total) {
   rect(ctx, 24, 22, 43, 44, AMBER);
   line(ctx, 34, 35, 55, 35, INK, 4);
   line(ctx, 44, 34, 44, 54, INK, 4);
@@ -178,21 +179,21 @@ function masthead(ctx, game) {
   type(ctx, 'CRUMBLEWORKS', 79, 54, 35, LIGHT, 950, DISPLAY);
   type(ctx, 'BUILD IT. BREAK IT. BILL IT.', 81, 73, 10, AMBER);
   line(ctx, 24, 86, 1256, 86, RULE);
-  const built = game.world.parts.filter(body => body.part.built).length + game.world.joints.filter(joint => joint.built).length;
   const stats = [
-    [423, 'BUILD BUDGET', `$${game.job.budget}`],
-    [564, 'LIVE PARTS', String(built)],
-    [687, 'CANNON SHOTS', game.job.index === 0 ? `${game.job.shots} / 3` : String(game.job.shots)]
+    [400, 'BUILD BUDGET', `$${game.job.budget}`],
+    [517, 'LIVE PARTS', String(game.world.parts.length)],
+    [609, 'CANNON SHOTS', game.job.index === 0 ? `${game.job.shots} / 3` : String(game.job.shots)],
+    [741, 'DAMAGE BILL', money(total), AMBER]
   ];
-  for (const [x, label, value] of stats) {
+  for (const [x, label, value, color = PAPER] of stats) {
     line(ctx, x - 15, 27, x - 15, 70, RULE);
     type(ctx, label, x, 39, 11, MUTED);
-    type(ctx, value, x, 68, 27, PAPER, 800);
+    type(ctx, value, x, 68, color === AMBER ? 25 : 27, color, 800);
   }
-  line(ctx, 834, 27, 834, 70, RULE);
-  type(ctx, 'IMPACT LOAD', 852, 39, 11, MUTED);
+  line(ctx, 930, 27, 930, 70, RULE);
+  type(ctx, 'IMPACT LOAD', 949, 39, 11, MUTED);
   for (let i = 0; i < 15; i++) {
-    rect(ctx, 852 + i * 16, 51, 12, 15, i / 15 < game.effects.meter ? i > 10 ? RED : AMBER : '#354246');
+    rect(ctx, 949 + i * 14, 51, 10, 15, i / 15 < game.effects.meter ? i > 10 ? RED : AMBER : '#354246');
   }
   type(ctx, `PEAK ${Math.round(game.effects.peak * 100)}%`, 1255, 64, 13, AMBER, 700, MONO, 'right');
 }
@@ -259,7 +260,9 @@ function toolbar(ctx, game, actions) {
   const tool = TOOLS[game.tool];
   type(ctx, game.notice || `SELECTED  /  ${tool.name.toUpperCase()}    ·    ${Math.round(game.scale * 100)}% SCALE`,
     24, 786, 11, game.notice ? AMBER : MUTED);
-  type(ctx, game.paused ? 'SIMULATION PAUSED' : '●  SIMULATION LIVE', 1255, 786, 11, game.paused ? AMBER : GREEN, 700, MONO, 'right');
+  const running = game.phase === 'play' && !game.frozen && !game.paused;
+  const simulation = game.paused ? 'SIMULATION PAUSED' : running ? '●  SIMULATION LIVE' : 'SIMULATION HELD';
+  type(ctx, simulation, 1255, 786, 11, running ? GREEN : AMBER, 700, MONO, 'right');
 }
 
 function title(ctx, game, actions) {
@@ -280,36 +283,61 @@ function title(ctx, game, actions) {
     68, 634, 13, LIGHT);
 }
 
-function overlay(ctx, game, actions) {
+function overlay(ctx, game, actions, lines, total) {
   if (!['done', 'confirm'].includes(game.phase)) return;
   game.buttons.length = 0;
   rect(ctx, 25, 101, 1230, 551, '#18212440');
-  const x = 106;
-  const y = 222;
-  rect(ctx, x + 8, y + 8, 559, 310, '#171e2397');
-  rect(ctx, x, y, 559, 310, PAPER, '#fff0cd');
-  hazards(ctx, x, y, 559);
   if (game.phase === 'confirm') {
+    const x = 106;
+    const y = 222;
+    rect(ctx, x + 8, y + 8, 559, 310, '#171e2397');
+    rect(ctx, x, y, 559, 310, PAPER, '#fff0cd');
+    hazards(ctx, x, y, 559);
     type(ctx, 'CLEAR PLAYER PARTS?', x + 26, y + 91, 45, INK, 950, DISPLAY);
     type(ctx, 'Salvage your builds and recover their cost.', x + 27, y + 137, 15, INK);
     button(ctx, game, actions.clear, x + 27, y + 210, 229, 48, 'CLEAR YARD ↵', true);
     button(ctx, game, actions.resume, x + 267, y + 210, 261, 48, 'CANCEL ESC');
     return;
   }
-  const { result } = game.job;
-  type(ctx, `JOB ${CONTRACTS[game.job.index].code} / ${CONTRACTS[game.job.index].name.toUpperCase()}`, x + 26, y + 40, 13, '#685232', 800);
-  type(ctx, 'CONTRACT COMPLETE', x + 24, y + 101, 40, INK, 950, DISPLAY);
-  line(ctx, x + 26, y + 119, x + 530, y + 119, '#9c875f');
-  const values = [['SCORE', result.score], ['PARTS USED', result.parts], ['SHOTS USED', result.shots]];
-  values.forEach(([label, value], i) => {
-    type(ctx, label, x + 26 + i * 171, y + 146, 12, '#654e32');
-    type(ctx, String(value), x + 24 + i * 171, y + 188, 39, INK, 900);
+  const x = 58;
+  const y = 163;
+  const width = 492;
+  rect(ctx, x + 8, y + 8, width, 401, '#171e2397');
+  rect(ctx, x, y, width, 401, PAPER, '#fff0cd');
+  hazards(ctx, x, y, width);
+  const { code, name } = CONTRACTS[game.job.index];
+  const left = x + 25;
+  const right = x + width - 25;
+  type(ctx, `CONTRACT ${code} / ${name.toUpperCase()}`, left, y + 32, 12, '#685232');
+  type(ctx, 'CRUMBLEWORKS —', left, y + 64, 26, INK, 950, DISPLAY);
+  type(ctx, 'DAMAGE INVOICE', left, y + 99, 36, INK, 950, DISPLAY);
+  line(ctx, left, y + 114, right, y + 114, '#9c875f');
+  type(ctx, 'ITEM', left, y + 134, 11, '#685232');
+  type(ctx, 'QTY × RATE', x + 232, y + 134, 11, '#685232');
+  type(ctx, 'AMOUNT', right, y + 134, 11, '#685232', 600, MONO, 'right');
+  lines.forEach((item, i) => {
+    const row = y + 157 + i * 28;
+    if (i % 2 === 0) rect(ctx, left - 4, row - 15, right - left + 8, 22, '#e9cfa1');
+    type(ctx, item.label, left, row, 12, INK, 800);
+    type(ctx, `${item.count} × ${money(item.rate)}`, x + 232, row, 12, INK);
+    type(ctx, money(item.amount), right, row, 13, INK, 800, MONO, 'right');
   });
-  button(ctx, game, actions.next, x + 26, y + 213, 244, 45, 'NEXT CONTRACT ↵', true);
-  button(ctx, game, actions.keep, x + 282, y + 213, 249, 45, 'KEEP BUILDING ESC');
-  type(ctx, 'RESTART JOB / BACKSPACE', x + 26, y + 287, 11, '#654e32');
-  line(ctx, x + 26, y + 290, x + 184, y + 290, '#9c875f');
-  game.buttons.push({ x: x + 24, y: y + 272, w: 203, h: 22, run: actions.restart });
+  line(ctx, left, y + 252, right, y + 252, INK, 2);
+  type(ctx, 'TOTAL BILLED', left, y + 286, 18, INK, 950, DISPLAY);
+  type(ctx, money(total), right, y + 288, 30, INK, 900, MONO, 'right');
+  ctx.save();
+  ctx.translate(x + 210, y + 277);
+  ctx.rotate(-0.14);
+  ctx.strokeStyle = '#9d3d2f';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(-45, -15, 90, 30);
+  type(ctx, 'BILLED', 0, 7, 20, '#9d3d2f', 900, MONO, 'center');
+  ctx.restore();
+  line(ctx, x + 3, y + 309, x + width - 3, y + 309, '#9c875f', 2, [2, 5]);
+  button(ctx, game, actions.next, left, y + 329, 214, 38, 'NEXT CONTRACT ↵', true);
+  button(ctx, game, actions.keep, x + 253, y + 329, 214, 38, 'KEEP BUILDING ESC');
+  type(ctx, 'RESTART JOB / BACKSPACE', left, y + 387, 11, '#654e32');
+  game.buttons.push({ x: left, y: y + 373, w: 180, h: 21, run: actions.restart });
 }
 
 export function render(ctx, view, game, actions) {
@@ -320,9 +348,11 @@ export function render(ctx, view, game, actions) {
   game.buttons.length = 0;
   drawYard(ctx, game);
   drawGhost(ctx, game, actions);
-  masthead(ctx, game);
+  const lines = billLines(game.job);
+  const total = totalBill(lines);
+  masthead(ctx, game, total);
   if (game.phase === 'title') title(ctx, game, actions);
   else panel(ctx, game, actions);
   toolbar(ctx, game, actions);
-  overlay(ctx, game, actions);
+  overlay(ctx, game, actions, lines, total);
 }

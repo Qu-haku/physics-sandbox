@@ -1,7 +1,7 @@
 import { FLOOR, STEP, TOOLS } from './config.js';
 import { createAudio } from './audio.js';
-import { finishContract, getProgress, setupContract, updateContract } from './contracts.js';
-import { advanceEffects, burst, createEffects } from './effects.js';
+import { billLines, demolitionAim, finishContract, getProgress, money, recordDemolition, setupContract, totalBill, updateContract } from './contracts.js';
+import { addPopup, advanceEffects, burst, createEffects } from './effects.js';
 import { connectInput, fitCanvas } from './input.js';
 import { addPart, bodyAt, buildPart, jointPoints, placementFor, removeJoint, removePart, updateJoints } from './parts.js';
 import { createRandom } from './random.js';
@@ -9,7 +9,7 @@ import { inside, render } from './render.js';
 import { stageShot } from './shots.js';
 import { createWorld, paintYard } from './world.js';
 
-const { Body, Engine, Events } = window.Matter;
+const { Body, Engine, Events, Sleeping } = window.Matter;
 const canvas = document.querySelector('#game');
 const status = document.querySelector('#status');
 const ctx = canvas.getContext('2d');
@@ -35,7 +35,7 @@ function start(index, phase = 'play') {
     drag: null, notice: '', trail: [], projectile: null, lastFired: -90, hideGhost: false,
     explosions: new Set(), activeCannon: null
   });
-  game.job = setupContract(game.world, index);
+  game.job = setupContract(game.world, index, phase === 'title');
   Events.on(game.world.engine, 'collisionStart', ({ pairs }) => {
     for (const pair of pairs) onImpact(pair);
   });
@@ -50,6 +50,7 @@ function onImpact({ bodyA: a, bodyB: b, collision }) {
   const vy = a.velocity.y - b.velocity.y;
   const force = Math.abs(vx * collision.normal.x + vy * collision.normal.y);
   if (force < 3.8) return;
+  for (const body of [a, b]) if (body.isSleeping) Sleeping.set(body, false);
   const support = collision.supports[0] ?? a.position;
   const { x, y } = support;
   const steel = [a, b].some(body => ['steel', 'shot', 'cannon'].includes(body.part?.kind));
@@ -64,19 +65,25 @@ function onImpact({ bodyA: a, bodyB: b, collision }) {
 function explode(body) {
   if (!game.world.parts.includes(body)) return;
   const { x, y } = body.position;
+  const before = totalBill(billLines(game.job));
   removePart(game.world, body);
-  burst(game.effects, x, y, 49, 'boom');
+  game.job.detonations++;
+  addPopup(game.effects, 'TNT BLAST', totalBill(billLines(game.job)) - before, x, y);
+  burst(game.effects, x, y, 49, 'blast');
   game.job.chaos += 22;
   game.audio.play('boom');
   for (const other of game.world.parts) {
+    if (body.part.protected && other.part.protected && other.isSleeping) Sleeping.set(other, false);
     const dx = other.position.x - x;
     const dy = other.position.y - y;
     const distance = Math.hypot(dx, dy);
-    if (distance >= 148 || other.isStatic) continue;
-    const force = (1 - distance / 148) * 24;
+    const towerBlast = body.part.protected && other.part.protected;
+    const radius = towerBlast ? 190 : 148;
+    if (distance >= radius || other.isStatic) continue;
+    const force = (1 - distance / radius) * (towerBlast ? 16 : 24);
     Body.setVelocity(other, {
       x: other.velocity.x + (dx / Math.max(1, distance)) * force,
-      y: other.velocity.y + (dy / Math.max(1, distance) - .35) * force
+      y: other.velocity.y + (towerBlast ? -.15 : dy / Math.max(1, distance) - .35) * force
     });
     Body.setAngularVelocity(other, other.angularVelocity + Math.sign(dx) * force * .05);
     if (distance < 103 && other.part.kind === 'tnt') game.explosions.add(other);
@@ -90,8 +97,8 @@ function fire() {
   const cannon = game.activeCannon ?? game.world.parts.filter(body => body.part.kind === 'cannon').at(-1);
   if (!cannon) return note('PLACE A CANNON WITH TOOL 8');
   const { x, y } = cannon.position;
-  const target = game.pointer && inYard(game.pointer) ?
-    game.pointer : { x: game.job.index === 1 ? 560 : 719, y: FLOOR - 25 };
+  const target = game.pointer && inYard(game.pointer) ? game.pointer :
+    demolitionAim(game.world) ?? { x: game.job.index === 1 ? 560 : 719, y: FLOOR - 25 };
   const dx = target.x - x;
   const dy = target.y - y;
   const reach = Math.hypot(dx, dy);
@@ -172,7 +179,7 @@ function complete() {
   const p = game.job.crate?.position ?? { x: 739, y: 519 };
   burst(game.effects, p.x, p.y - 18, 29, 'success');
   game.audio.play('success');
-  status.textContent = `Contract complete. Score ${game.job.result.score}.`;
+  status.textContent = `Damage invoice. Total billed ${money(totalBill(billLines(game.job)))}.`;
 }
 
 function playPhase() {
@@ -238,6 +245,12 @@ function simulate() {
     game.explosions.delete(body);
     explode(body);
   }
+  const before = totalBill(billLines(game.job));
+  const dropped = recordDemolition(game.world, game.job);
+  if (dropped.length) {
+    const { x, y } = dropped[0].position;
+    addPopup(game.effects, 'STRUCTURAL COLLAPSE', totalBill(billLines(game.job)) - before, x, y);
+  }
   updateJoints(game.world, point => {
     burst(game.effects, point.x, point.y, 10, 'steel');
     game.audio.play('snap');
@@ -246,9 +259,10 @@ function simulate() {
     if (body.part.kind === 'shot' && game.tick - body.part.fired > 330) removePart(game.world, body);
   }
   if (game.projectile && game.world.parts.includes(game.projectile) && game.projectile.speed > 6) {
-    game.trail.push({ ...game.projectile.position });
-    if (game.trail.length > 13) game.trail.shift();
-  } else game.trail.shift();
+    game.trail.push({ ...game.projectile.position, tick: game.tick });
+    if (game.trail.length > 24) game.trail.shift();
+  }
+  game.trail = game.trail.filter(point => game.tick - point.tick < 64);
   if (game.job.index === 1 && !game.job.result && getProgress(game.world, game.job).ready) {
     const crate = game.job.crate;
     Body.setVelocity(crate, { x: crate.velocity.x * .36, y: crate.velocity.y * .5 });
@@ -259,7 +273,7 @@ function simulate() {
 
 fitCanvas(canvas, view);
 start(0, 'title');
-game.frozen = stageShot(params.get('shot'), game, actions, simulate, complete);
+game.frozen = stageShot(params.get('shot'), game, actions, simulate);
 window.addEventListener('resize', () => fitCanvas(canvas, view));
 connectInput(canvas, view, game, actions);
 

@@ -4,6 +4,7 @@ export const YARD = { x: 24, y: 100, w: 1232, h: 553 };
 export const FLOOR = 622;
 export const STEP = 1000 / 60;
 export const BUDGET = 360;
+export const BILL_RATES = { blocks: 120, tnt: 180, ammo: 25 };
 export const CUT_LINE = 491;
 export const GOAL = { x: 801, y: 517, w: 148, h: 105 };
 export const INK = '#1c262a';
