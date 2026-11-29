@@ -16,3 +16,10 @@ The invoice heading uses two lines. The cut line and label render above the part
 - The staged collapse showed 4 / 6 BELOW LINE, two detonations, one shot, and $865.00, with three floating charges and a cannon trail in the game state. Build, title, and staged Free build showed $0.00. Goal and Demolition showed $1,105.00. Repeat runs produced identical Canvas text for all six shot modes.
 - All 12 game modules passed `node --check`. Two local dossier runs produced identical SHA-256 manifests across 19 files, including the 1,151,953-byte dossier and four existing JPEGs under 256 KiB.
 - The workspace sandbox denied the localhost server bind with `EPERM` and Chrome aborted on restricted socket operations. Fresh captures, visual inspection, browser request and exception checks, and PNG determinism remain pending. The stored JPEGs are from the prior round. P1 was deferred.
+
+## Round 3 resubmission (2026-11-30 02:11 JST)
+- Submitted entry 01a2284a-578d-76e9-8efb-0f7cce58d31c (commit d61978610b995bed8ea7b5b611530f04d7029eab), counts from round 3 of 4. Server-side checks passed (stage checked).
+- Bill: single aggregation (blocks x $120 + TNT x $180 + ammo x $25); masthead, popups and invoice all derive from it. Demolition completes at $1,105.00; staged collapse at $865.00 (4/6 below line); title/build screens $0.00. The unused-budget rebate line was removed after it produced negative totals.
+- Screenshots re-shot from the final code (deterministic: repeat navigation byte-identical PNGs); all four JPEGs under 256 KiB.
+- Known minor issue: in the collapse shot the "↓ CUT LINE" label covers the left part of one floating "+$120.00 STRUCTURAL COLLAPSE" tag. Fix for Round 4: draw the cut line before the effects layer, or offset popups from the label rect.
+- Round 4 remaining: P1 (sun to upper-left, calmer sky, dark smoke already in) and the popup/label overlap fix.

@@ -16,7 +16,7 @@ export function addPopup(effects, label, amount, x, y) {
   if (effects.popups.length > 4) effects.popups.shift();
 }
 
-export function drawPopups(ctx, effects) {
+export function drawPopups(ctx, effects, maxY) {
   ctx.save();
   ctx.font = '700 13px "DejaVu Sans Mono", monospace';
   ctx.textAlign = 'left';
@@ -27,7 +27,7 @@ export function drawPopups(ctx, effects) {
     const label = '  ' + popup.label;
     const width = Math.ceil(ctx.measureText(value + label).width) + 20;
     const x = Math.max(32, Math.min(953 - width, popup.x - width - 12));
-    let y = Math.max(220, Math.min(565, popup.y - 30 - popup.age * .58));
+    let y = Math.max(220, Math.min(maxY, popup.y - 30 - popup.age * .58));
     while (positions.some(position => Math.abs(position - y) < 29)) y -= 29;
     positions.push(y);
     ctx.globalAlpha = Math.min(1, (90 - popup.age) / 20);
@@ -51,13 +51,16 @@ export function burst(effects, x, y, force, material = 'wood') {
     const speed = (1 + random() * force * .31);
     const dust = i % 3 === 0 && material !== 'success';
     const spark = !dust && (material === 'steel' || fire) && i % 2 === 0;
-    const smoke = blast && dust && i % 9 === 0;
+    const smoke = blast && dust && i % 6 === 0;
+    const flame = blast && !dust && i % 5 === 0;
     const ttl = dust ? (smoke ? 203 : 38) + random() * 28 :
-      14 + random() * (material === 'success' ? 74 : 34);
+      (blast ? 42 : 14) + random() * (material === 'success' ? 74 : 34);
     effects.particles.push({
-      x, y, vx: Math.cos(angle) * speed, vy: smoke ? -.7 : Math.sin(angle) * speed - 1.8,
-      ttl, max: ttl, dust, smoke, spark, angle, size: dust ? 8 + random() * 22 : 2 + random() * 7,
-      color: (material === 'success' ? [GREEN, PAPER, AMBER, '#fff'] :
+      x, y, vx: Math.cos(angle) * speed * (flame ? .09 : 1),
+      vy: smoke || flame ? -.7 : Math.sin(angle) * speed - 1.8,
+      ttl, max: ttl, dust, smoke, flame, spark, angle, size: dust ? 8 + random() * 22 : 2 + random() * 7,
+      color: blast ? (i % 4 < 2 ? '#fff2cb' : '#ff9a38') :
+        (material === 'success' ? [GREEN, PAPER, AMBER, '#fff'] :
         fire ? ['#fff6c1', AMBER, RED, '#79534a'] :
           ['#ffe3ab', '#c88650', '#613e2d', AMBER])[i % 4]
     });
@@ -71,7 +74,7 @@ export function burst(effects, x, y, force, material = 'wood') {
   }
   if (effects.particles.length > 650) {
     let discard = effects.particles.length - 650;
-    effects.particles = effects.particles.filter(particle => particle.smoke || discard-- <= 0).slice(-650);
+    effects.particles = effects.particles.filter(particle => particle.smoke || particle.flame || discard-- <= 0).slice(-650);
   }
 }
 
@@ -80,7 +83,7 @@ export function advanceEffects(effects) {
     particle.x += particle.vx;
     particle.y += particle.vy;
     particle.vx *= particle.dust ? .91 : .988;
-    particle.vy += particle.smoke ? 0 : particle.dust ? -.025 : .19;
+    particle.vy += particle.smoke || particle.flame ? 0 : particle.dust ? -.025 : .19;
     if (!particle.dust && particle.y > FLOOR) {
       particle.y = FLOOR;
       particle.vy *= -.33;
@@ -112,12 +115,21 @@ export function drawEffects(ctx, effects) {
     if (particle.dust) {
       const r = size * (1.52 - fade * .65);
       const cloud = ctx.createRadialGradient(x, y, 0, x, y, r);
-      cloud.addColorStop(0, particle.smoke ? 'rgba(130,95,75,.54)' : 'rgba(236,176,119,.65)');
-      cloud.addColorStop(.55, particle.smoke ? 'rgba(130,95,75,.22)' : 'rgba(216,151,104,.29)');
-      cloud.addColorStop(1, 'rgba(216,151,104,0)');
+      cloud.addColorStop(0, particle.smoke ? '#22252be0' : 'rgba(236,176,119,.65)');
+      cloud.addColorStop(.55, particle.smoke ? '#34323a85' : 'rgba(216,151,104,.29)');
+      cloud.addColorStop(1, particle.smoke ? '#34323a00' : 'rgba(216,151,104,0)');
       ctx.globalAlpha = fade;
       ctx.fillStyle = cloud;
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    } else if (particle.flame) {
+      const radius = size * 2.3;
+      const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
+      glow.addColorStop(0, '#fff5c9');
+      glow.addColorStop(.36, '#ff9b32');
+      glow.addColorStop(1, '#ff561500');
+      ctx.globalAlpha = fade;
+      ctx.fillStyle = glow;
+      ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
     } else if (particle.spark) {
       ctx.globalAlpha = fade;
       ctx.strokeStyle = particle.color;

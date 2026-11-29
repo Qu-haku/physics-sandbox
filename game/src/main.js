@@ -32,7 +32,7 @@ function start(index, phase = 'play') {
   Object.assign(game, {
     world: createWorld(), effects: createEffects(createRandom(seed + index * 29)),
     phase, tick: 0, tool: 0, scale: 1, rotation: 0, paused: false,
-    drag: null, notice: '', trail: [], projectile: null, lastFired: -90, hideGhost: false,
+    drag: null, notice: '', trail: [], projectile: null, lastFired: -90, hideGhost: false, showcaseAction: false,
     explosions: new Set(), activeCannon: null
   });
   game.job = setupContract(game.world, index, phase === 'title');

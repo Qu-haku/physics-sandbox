@@ -2,6 +2,8 @@ import { BUDGET, byId, FLOOR } from './config.js';
 import { demolitionAim } from './contracts.js';
 import { addJoint, addPart } from './parts.js';
 
+const { Body } = window.Matter;
+
 function span(world, kind, x, y, endX, endY, h, fixed = true) {
   return addPart(world, kind, {
     x: (x + endX) / 2, y: (y + endY) / 2,
@@ -21,8 +23,8 @@ function rig(world, towerX, top, ball, fixed = true) {
   frame(world, towerX, top, 122, FLOOR - 3);
   span(world, 'steel', towerX + 80, top, towerX + 299, top, 22);
   span(world, 'wood', towerX + 108, top + 103, towerX + 237, top, 16);
-  const weight = addPart(world, 'shot', { ...ball, w: 65, h: 65, angle: -.42 }, { fixed, built: true });
-  weight.part.fired = 0;
+  const weight = addPart(world, fixed ? 'shot' : 'rubber', { ...ball, w: 65, h: 65, angle: -.42 }, { fixed, built: true });
+  if (fixed) weight.part.fired = 0;
   addJoint(world, null, weight, { x: towerX + 260, y: top + 6 }, ball, true,
     Math.hypot(towerX + 260 - ball.x, top + 6 - ball.y));
   return weight;
@@ -40,22 +42,31 @@ function stageTitle(game) {
   addPart(game.world, 'tnt', { x: 896, y: 597 }, { fixed: true });
 }
 
-function stageBuild(game, actions) {
+function stageBuild(game, actions, simulate) {
   actions.start(1);
-  frame(game.world, 327, 409, 130, FLOOR - 3);
-  frame(game.world, 583, 409, 130, FLOOR - 3);
-  span(game.world, 'wood', 274, 416, 533, 416, 18);
-  span(game.world, 'wood', 521, 416, 685, 416, 18);
-  span(game.world, 'wood', 286, 414, 426, 337, 17);
-  span(game.world, 'steel', 426, 337, 601, 337, 17);
-  span(game.world, 'wood', 426, 337, 514, 414, 15);
-  span(game.world, 'wood', 514, 414, 601, 337, 15);
+  const { world, job } = game;
+  span(world, 'wood', 407, 483, 532, 528, 16);
+  span(world, 'wood', 532, 528, 657, 573, 16);
+  span(world, 'wood', 657, 573, 778, 616, 16);
+  for (const [x, top] of [[414, 490], [476, 511], [538, 534], [600, 557], [662, 580]]) {
+    span(world, 'steel', x, top, x, FLOOR - 5, 17);
+  }
+  span(world, 'steel', 402, 610, 667, 610, 17);
+  span(world, 'steel', 662, 614, 743, 614, 17);
+  span(world, 'wood', 414, 598, 476, 519, 14);
+  span(world, 'wood', 476, 598, 538, 543, 14);
+  span(world, 'wood', 538, 598, 600, 565, 14);
+  span(world, 'wood', 600, 598, 662, 586, 14);
+  Body.setPosition(job.crate, { x: 671, y: 538 });
+  Body.setAngle(job.crate, .345);
+  Body.setVelocity(job.crate, { x: 9, y: 3.2 });
+  for (let i = 0; i < 8; i++) simulate();
   game.grid = true;
-  game.drag = { x: 601, y: 337 };
-  game.pointer = { x: 770, y: 415 };
-  const built = game.world.parts.filter(body => body.part.built);
-  game.job.budget = BUDGET - built.reduce((sum, body) => sum + byId[body.part.kind].cost, 0);
-  game.job.placed = built.length;
+  game.drag = { x: 270, y: 434 };
+  game.pointer = { x: 407, y: 483 };
+  const built = world.parts.filter(body => body.part.built);
+  job.budget = BUDGET - built.reduce((sum, body) => sum + byId[body.part.kind].cost, 0);
+  job.placed = built.length;
 }
 
 function fireAtTower(game, actions) {
@@ -68,6 +79,7 @@ function fireAtTower(game, actions) {
 function stageCollapse(game, actions, simulate) {
   fireAtTower(game, actions);
   for (let i = 0; i < 46; i++) simulate();
+  game.showcaseAction = true;
 }
 
 function stageGoal(game, actions, simulate) {
@@ -77,17 +89,30 @@ function stageGoal(game, actions, simulate) {
 
 function stageFreeBuild(game, actions, simulate) {
   actions.start(2);
-  actions.select(1);
-  actions.place({ x: 458, y: 618 }, { x: 685, y: 511 });
-  actions.select(4);
-  actions.place({ x: 675, y: 412 }, { x: 675, y: 412 });
-  for (let i = 0; i < 43; i++) simulate();
-  actions.invoice();
+  const { world } = game;
+  const ball = rig(world, 314, 258, { x: 475, y: 452 }, false);
+  const deck = addPart(world, 'wood', { x: 765, y: 575, w: 164, h: 18 });
+  for (const x of [709, 819]) {
+    const wheel = addPart(world, 'wheel', { x, y: FLOOR - 21.5 });
+    const axle = { x, y: wheel.position.y };
+    addJoint(world, deck, wheel, axle, axle);
+  }
+  for (let row = 0; row < 4; row++) {
+    addPart(world, 'block', { x: 755, y: 552 - row * 29, w: 52, h: 29 });
+  }
+  addPart(world, 'tnt', { x: 817, y: 545 });
+  // The preassembled showcase rig is yard scenery and uses no player build budget.
+  for (const body of world.parts) body.part.built = false;
+  Body.setVelocity(ball, { x: 10, y: 5 });
+  actions.select(5);
+  game.hideGhost = true;
+  for (let i = 0; i < 31; i++) simulate();
+  game.showcaseAction = true;
 }
 
 export function stageShot(name, game, actions, simulate) {
   if (name === 'start') stageTitle(game);
-  else if (name === 'build') stageBuild(game, actions);
+  else if (name === 'build') stageBuild(game, actions, simulate);
   else if (name === 'collapse') stageCollapse(game, actions, simulate);
   else if (name === 'goal' || name === 'demolition') stageGoal(game, actions, simulate);
   else if (name === 'free') stageFreeBuild(game, actions, simulate);

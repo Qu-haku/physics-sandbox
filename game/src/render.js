@@ -40,9 +40,9 @@ function line(ctx, x, y, px, py, color, width = 1, dash = []) {
 }
 
 function button(ctx, game, run, x, y, w, h, label, primary = false) {
-  const hover = game.pointer && inside(game.pointer, { x, y, w, h });
+  const hover = run && game.pointer && inside(game.pointer, { x, y, w, h });
   rect(ctx, x, y, w, h, primary ? (hover ? '#ffda80' : AMBER) : (hover ? '#465151' : '#293538'), primary ? null : RULE);
-  type(ctx, label, x + w / 2, y + h / 2 + 5, 13, primary ? INK : LIGHT, 800, MONO, 'center');
+  type(ctx, label, x + w / 2, y + h / 2 + 5, 13, primary ? INK : run ? LIGHT : MUTED, 800, MONO, 'center');
   if (run) game.buttons.push({ x, y, w, h, run });
 }
 
@@ -118,13 +118,13 @@ function drawYard(ctx, game) {
   }
   drawEffects(ctx, effects);
   if (effects.flash > .02) rect(ctx, 24, 100, 1232, 553, `rgba(255,211,145,${effects.flash * .23})`);
-  drawPopups(ctx, effects);
   if (job.index === 0 && game.phase !== 'title') {
     line(ctx, 428, CUT_LINE, 955, CUT_LINE, '#662e2c', 3, [11, 8]);
     line(ctx, 428, CUT_LINE, 955, CUT_LINE, '#ff8b6c', 1.4, [11, 8]);
-    rect(ctx, 428, CUT_LINE - 24, 107, 22, '#512e2b');
-    type(ctx, '↓ CUT LINE', 437, CUT_LINE - 9, 12, '#ffc0a1');
+    rect(ctx, 848, CUT_LINE - 24, 107, 22, '#512e2b');
+    type(ctx, '↓ CUT LINE', 857, CUT_LINE - 9, 12, '#ffc0a1');
   }
+  drawPopups(ctx, effects, job.index === 0 ? CUT_LINE - 54 : 565);
   ctx.restore();
   ctx.strokeStyle = '#cf9f6c';
   ctx.strokeRect(24.5, 100.5, 1231, 552);
@@ -176,7 +176,7 @@ function masthead(ctx, game, total) {
   line(ctx, 34, 35, 55, 35, INK, 4);
   line(ctx, 44, 34, 44, 54, INK, 4);
   line(ctx, 33, 54, 55, 54, INK, 4);
-  type(ctx, 'CRUMBLEWORKS', 79, 54, 35, LIGHT, 950, DISPLAY);
+  type(ctx, 'CRUMBLEWORKS', 79, 54, 29, LIGHT, 950, DISPLAY);
   type(ctx, 'BUILD IT. BREAK IT. BILL IT.', 81, 73, 10, AMBER);
   line(ctx, 24, 86, 1256, 86, RULE);
   const stats = [
@@ -224,9 +224,10 @@ function panel(ctx, game, actions) {
   rect(ctx, x + 16, 371, 230, 5, '#435052');
   rect(ctx, x + 16, 371, 230 * progress.value, 5, game.job.index === 1 ? GREEN : AMBER);
   type(ctx, job.hint, x + 16, 395, 11, MUTED);
-  if (game.job.index === 2) button(ctx, game, actions.invoice, x + 16, 412, 230, 35, 'FILE INVOICE ↵', true);
+  const active = game.phase === 'play';
+  if (game.job.index === 2) button(ctx, game, active ? actions.invoice : null, x + 16, 412, 230, 35, 'FILE INVOICE ↵', active);
   else {
-    button(ctx, game, actions.fire, x + 16, 412, 140, 35, 'FIRE · SPACE', true);
+    button(ctx, game, active ? actions.fire : null, x + 16, 412, 140, 35, 'FIRE · SPACE', active);
     button(ctx, game, actions.restart, x + 163, 412, 83, 35, 'RETRY');
   }
   button(ctx, game, actions.pause, x + 16, 455, 73, 28, game.paused ? 'RUN P' : 'PAUSE P');
@@ -260,7 +261,7 @@ function toolbar(ctx, game, actions) {
   const tool = TOOLS[game.tool];
   type(ctx, game.notice || `SELECTED  /  ${tool.name.toUpperCase()}    ·    ${Math.round(game.scale * 100)}% SCALE`,
     24, 786, 11, game.notice ? AMBER : MUTED);
-  const running = game.phase === 'play' && !game.frozen && !game.paused;
+  const running = game.phase === 'play' && (!game.frozen || game.showcaseAction) && !game.paused;
   const simulation = game.paused ? 'SIMULATION PAUSED' : running ? '●  SIMULATION LIVE' : 'SIMULATION HELD';
   type(ctx, simulation, 1255, 786, 11, running ? GREEN : AMBER, 700, MONO, 'right');
 }
@@ -311,6 +312,7 @@ function overlay(ctx, game, actions, lines, total) {
   type(ctx, `CONTRACT ${code} / ${name.toUpperCase()}`, left, y + 32, 12, '#685232');
   type(ctx, 'CRUMBLEWORKS —', left, y + 64, 26, INK, 950, DISPLAY);
   type(ctx, 'DAMAGE INVOICE', left, y + 99, 36, INK, 950, DISPLAY);
+  type(ctx, 'INVOICE #001', right, y + 32, 12, '#685232', 600, MONO, 'right');
   line(ctx, left, y + 114, right, y + 114, '#9c875f');
   type(ctx, 'ITEM', left, y + 134, 11, '#685232');
   type(ctx, 'QTY × RATE', x + 232, y + 134, 11, '#685232');

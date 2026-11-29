@@ -86,20 +86,20 @@ export function paintYard() {
   const ctx = art.getContext('2d');
   const random = createRandom(467);
   const sky = ctx.createLinearGradient(0, 100, 0, FLOOR);
-  sky.addColorStop(0, '#57454a');
-  sky.addColorStop(.46, '#b87558');
+  sky.addColorStop(0, '#303a4b');
+  sky.addColorStop(.46, '#877071');
   sky.addColorStop(.79, '#f1ab69');
   sky.addColorStop(1, '#e5a567');
   ctx.fillStyle = sky;
   ctx.fillRect(YARD.x, YARD.y, YARD.w, YARD.h);
-  const glow = ctx.createRadialGradient(795, 332, 15, 795, 332, 245);
+  const glow = ctx.createRadialGradient(240, 230, 12, 240, 230, 166);
   glow.addColorStop(0, '#ffdd8dcc');
   glow.addColorStop(1, '#ffcb7d00');
   ctx.fillStyle = glow;
   ctx.fillRect(YARD.x, YARD.y, YARD.w, 510);
   ctx.fillStyle = '#ffda8a';
   ctx.beginPath();
-  ctx.arc(795, 332, 81, 0, Math.PI * 2);
+  ctx.arc(240, 230, 55, 0, Math.PI * 2);
   ctx.fill();
   for (let i = 0; i < 25; i++) {
     const x = 30 + random() * 1180;
